@@ -54,6 +54,7 @@ let allValues;
 let allActuals;
 let allIncomes;
 let budgetSession = 0;
+let localLoadFailed = false;
 
 function emptyBudget() {
     return { schema: structuredClone(defaultSchema), values: {}, actuals: {}, incomes: {} };
@@ -148,15 +149,26 @@ function saveAll() {
     const data = currentBudget();
     if (window.saveBudgetToCloud) {
         window.saveBudgetToCloud(structuredClone(data));
-    } else {
+    } else if (!localLoadFailed) {
         for (const key of budgetFields) localStorage.setItem(`budget_${key}`, JSON.stringify(data[key]));
     }
     updateGlobalHeader();
 }
 
-function openExpense() {
-    switchTab('log', document.getElementById('nav-log'));
+function openExpense(categoryId, itemId) {
+    switchTab('log');
+    if (categoryId) {
+        document.getElementById('logCat').value = categoryId;
+        updateLogItems();
+        document.getElementById('logItem').value = itemId ?? '';
+    }
     document.getElementById('logAmount').focus();
+}
+
+function expenseFromCategory() {
+    const itemId = detailSubcategory.value;
+    categoryDetail.close();
+    openExpense(detailCategoryId, itemId);
 }
 
 // ----------- PESTAÑA: PLANIFICAR -----------
@@ -198,12 +210,13 @@ function renderPlanTab() {
         });
         html += `</div>
                 <div style="text-align:center; margin-top:20px;">
-                    <button class="icon-btn" style="width:auto; height:auto; border:1px solid #444; border-radius:8px; padding:8px 16px; font-size:0.95rem; margin:0 auto;" data-action="addItem" data-id="${cat.id}">+ Agregar Ítem</button>
+                    <button class="icon-btn" style="width:auto; height:auto; border:1px solid #444; border-radius:8px; padding:8px 16px; font-size:0.95rem; margin:0 auto;" data-action="addItem" data-id="${cat.id}">+ Agregar subcategoría</button>
                 </div>
         </div>`;
     });
     container.innerHTML = html;
 
+    document.getElementById('recoverBrowserCatalog').hidden = !hasBrowserCatalog();
     document.getElementById('incomeInput').value = getBudgetVal('income');
 
     document.getElementById('incomeInput').oninput = e => {
@@ -307,10 +320,18 @@ function updateLogItems() {
     const cat = schema.find(c => c.id === catId);
     const hasItems = Boolean(cat?.items.length);
     const selection = itemSelect.value;
-    itemSelect.closest('.form-group').hidden = !hasItems;
-    itemSelect.innerHTML = '<option value="">Selecciona un ítem</option>' + (cat?.items ?? [])
-        .map(item => `<option value="${item.id}">${escapeHtml(item.label)}</option>`).join('');
-    itemSelect.value = Array.from(itemSelect.options).some(option => option.value === selection) ? selection : '';
+    itemSelect.disabled = !hasItems;
+    itemSelect.required = hasItems;
+    const placeholder = hasItems ? 'Selecciona una subcategoría' : 'Sin subcategoría';
+    itemSelect.innerHTML = `<option value="">${placeholder}</option>` + itemOptions(cat);
+    itemSelect.value = cat?.items.some(item => item.id === selection) ? selection : '';
+    const hint = document.getElementById('logItemHint');
+    hint.hidden = hasItems;
+    hint.textContent = cat ? 'Puedes agregar subcategorías desde Plan.' : 'Selecciona una categoría primero.';
+}
+
+function itemOptions(category) {
+    return (category?.items ?? []).map(item => `<option value="${item.id}">${escapeHtml(item.label)}</option>`).join('');
 }
 
 function saveActualExpense() {
@@ -322,7 +343,7 @@ function saveActualExpense() {
 
     const cat = schema.find(c => c.id === catId && c.type !== 'income');
     if (!Number.isFinite(amount) || amount <= 0 || !cat || !validBudgetDate(date)) return alert("Completa el monto, la categoría y la fecha.");
-    if (cat.items.length && !cat.items.some(item => item.id === itemId)) return alert("Selecciona un ítem.");
+    if (cat.items.length && !cat.items.some(item => item.id === itemId)) return alert("Selecciona una subcategoría.");
     const newTx = { id: `tx_${crypto.randomUUID()}`, amount, desc: desc || 'Sin título', catId, itemId, date, color: budgetColor(cat.color) };
     recordMovement(allActuals, newTx);
     document.getElementById('logAmount').value = '';
@@ -348,7 +369,7 @@ function renderLogHistory() {
     actuals.forEach(tx => {
         const cat = schema.find(c => c.id === tx.catId);
         const item = cat ? cat.items.find(i => i.id === tx.itemId) : null;
-        const itemLabel = item?.label ?? (tx.itemId ? 'Ítem eliminado' : cat?.title ?? 'Categoría eliminada');
+        const itemLabel = item?.label ?? (tx.itemId ? 'Subcategoría eliminada' : cat?.title ?? 'Categoría eliminada');
         html += `
         <div class="log-item-card" style="border-left-color: var(--${budgetColor(tx.color)})">
             <div class="log-info">
@@ -497,7 +518,7 @@ function exportToCSV() {
     for (const entry of getActualsForMonth()) {
         const category = schema.find(item => item.id === entry.catId);
         const item = category?.items.find(item => item.id === entry.itemId);
-        rows.push([category?.title ?? 'Categoría eliminada', item?.label ?? (entry.itemId ? 'Ítem eliminado' : ''), 'Gasto real', entry.amount, entry.date, entry.desc]);
+        rows.push([category?.title ?? 'Categoría eliminada', item?.label ?? (entry.itemId ? 'Subcategoría eliminada' : ''), 'Gasto real', entry.amount, entry.date, entry.desc]);
     }
     const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n');
     downloadFile(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }), `Presupuesto_${currentMonth}.csv`);
@@ -509,12 +530,11 @@ function exportToPDF() {
 
 // ----------- EDICIÓN DE CATEGORÍAS E ÍTEMS -----------
 function addItem(catId) {
-    const label = prompt("Nombre del nuevo ítem de gasto:");
-    if (!label) return;
     const cat = schema.find(c => c.id === catId);
+    const label = prompt("Nombre de la nueva subcategoría:")?.trim();
+    if (!cat || !label) return;
     cat.items.push({ id: `item_${crypto.randomUUID()}`, label });
-    saveAll();
-    renderPlanTab();
+    refreshBudgetViews();
 }
 
 function editItem(catId, itemId) {
@@ -522,40 +542,51 @@ function editItem(catId, itemId) {
     if(!cat) return;
     const item = cat.items.find(i => i.id === itemId);
     if(!item) return;
-    const newLabel = prompt("Editar nombre del ítem:", item.label);
+    const newLabel = prompt("Editar nombre de la subcategoría:", item.label);
     if (newLabel && newLabel.trim() !== "") {
         item.label = newLabel.trim();
-        saveAll();
-        renderPlanTab();
+        refreshBudgetViews();
     }
 }
 
 function deleteItem(catId, itemId) {
-    if(confirm("¿Eliminar este ítem?")) {
+    if(confirm("¿Eliminar esta subcategoría?")) {
         const cat = schema.find(c => c.id === catId);
         cat.items = cat.items.filter(i => i.id !== itemId);
-        saveAll();
-        renderPlanTab();
+        refreshBudgetViews();
     }
 }
 
 function exportBackup() {
     // Keep the serialized field format so an older version can also read the export.
     const snapshot = currentBudget();
-    const data = Object.fromEntries(budgetFields.map(key => [key, JSON.stringify(snapshot[key])]));
+    const data = Object.fromEntries(budgetFields.map(key => [
+        key, localLoadFailed ? localStorage.getItem(`budget_${key}`) : JSON.stringify(snapshot[key]),
+    ]));
     downloadFile(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `Presupuesto_Respaldo_${localDate()}.json`);
 }
 
-async function importBackup(event) {
+async function importBackup(event, catalogOnly = false) {
     const input = event.target;
     const file = input.files[0];
     if (!file) return;
     const session = budgetSession;
     try {
-        const data = parseBudget(JSON.parse(await file.text()), defaultSchema);
+        const raw = JSON.parse(await file.text());
         if (session !== budgetSession) return;
-        if (confirm('¿Reemplazar los datos de este presupuesto con los del respaldo?')) {
+        if (catalogOnly) {
+            if (localLoadFailed) throw new Error('Usa Importar Datos con un respaldo completo para recuperar el presupuesto local.');
+            if (!isBudgetObject(raw) || raw.schema == null || raw.schema === 'null') {
+                throw new Error('El respaldo no incluye un catálogo.');
+            }
+            const { schema: catalog } = parseBudget({ schema: raw.schema }, defaultSchema);
+            recoverCatalog(catalog);
+        } else {
+            const data = parseBudget(raw, defaultSchema);
+            if (!confirm('¿Reemplazar los datos de este presupuesto con los del respaldo?')) return;
             setBudget(data);
+            localLoadFailed = false;
+            if (!cloudConfigured) showLocalBudgetStatus();
             saveAll();
         }
     } catch (error) {
@@ -565,11 +596,63 @@ async function importBackup(event) {
     }
 }
 
+function hasBrowserCatalog() {
+    if (!cloudConfigured) return false;
+    try {
+        const stored = localStorage.getItem('budget_schema');
+        return stored !== null && stored !== 'null';
+    } catch {
+        return false;
+    }
+}
+
+function recoverBrowserCatalog() {
+    if (!hasBrowserCatalog()) return;
+    try {
+        const { schema: catalog } = parseBudget({ schema: localStorage.getItem('budget_schema') }, defaultSchema);
+        recoverCatalog(catalog);
+    } catch (error) {
+        alert(`No se pudieron leer las categorías de este navegador. ${error.message}`);
+    }
+}
+
+function recoverCatalog(catalog) {
+    const categories = new Map(schema.map(category => [category.id, category]));
+    const existingItems = new Set(schema.flatMap(category => category.items.map(item => item.id)));
+    const newCategories = catalog.filter(category => !categories.has(category.id));
+    const recoveredItems = catalog.flatMap(category => category.items.filter(item => !existingItems.has(item.id))
+        .map(item => ({ categoryId: category.id, item })));
+    if (!newCategories.length && !recoveredItems.length) {
+        alert('El respaldo no contiene categorías ni subcategorías adicionales.');
+        return;
+    }
+    if (!confirm(`¿Recuperar ${newCategories.length} categorías y ${recoveredItems.length} subcategorías de este respaldo? Se conservarán los movimientos y límites actuales.`)) return;
+    for (const category of newCategories) {
+        const restored = { ...category, items: [] };
+        schema.push(restored);
+        categories.set(restored.id, restored);
+    }
+    for (const { categoryId, item } of recoveredItems) {
+        categories.get(categoryId).items.push(item);
+    }
+    refreshBudgetViews();
+}
+
+function showLocalBudgetStatus() {
+    const notice = document.getElementById('localBudgetStatus');
+    notice.hidden = false;
+    notice.classList.toggle('warning', localLoadFailed);
+    notice.textContent = localLoadFailed
+        ? 'No se pudo leer el presupuesto de este navegador. La copia original se conserva. Puedes exportarla o importar un respaldo completo desde Plan.'
+        : 'Modo local · Los datos de esta vista están en este navegador. Para ver tu cuenta, abre la dirección habitual de tu app con Supabase.';
+}
+
 const categoryDetail = document.getElementById('categoryDetail');
 const categoryEditor = document.getElementById('categoryEditor');
 const categoryForm = document.getElementById('categoryForm');
 const detailSearch = document.getElementById('detailSearch');
 const detailPeriod = document.getElementById('detailPeriod');
+const detailSubcategory = document.getElementById('detailSubcategory');
 const categoryName = document.getElementById('categoryName');
 const categoryLimitInput = document.getElementById('categoryLimit');
 const categoryType = document.getElementById('categoryType');
@@ -617,7 +700,9 @@ function movementList(movements, maxRows = movements.length) {
             const category = schema.find(cat => cat.id === entry.catId);
             const badge = category ? categoryBadge(category)
                 : `<span class="category-icon tone-${isIncome ? 'green' : budgetColor(entry.color)}">${uiIcon(isIncome ? 'down' : 'wallet')}</span>`;
-            const label = category?.title ?? (isIncome ? 'Ingreso' : 'Categoría eliminada');
+            const subcategory = category?.items.find(item => item.id === entry.itemId);
+            const label = [category?.title ?? (isIncome ? 'Ingreso' : 'Categoría eliminada'), subcategory?.label]
+                .filter(Boolean).join(' · ');
             const date = movementDate.format(new Date(entry.date));
             return `<div class="movement-row">
                 ${badge}<div class="movement-text"><strong>${escapeHtml(entry.desc || label)}</strong>
@@ -632,6 +717,7 @@ function openCategoryDetail(id) {
     detailCategoryId = id;
     detailSearch.value = '';
     detailPeriod.value = 'month';
+    detailSubcategory.value = '';
     renderCategoryDetail();
     categoryDetail.showModal();
 }
@@ -644,12 +730,17 @@ function renderCategoryDetail() {
     }
     const income = category.type === 'income';
     const source = income ? allIncomes : allActuals;
+    document.getElementById('detailSubcategories').hidden = income;
+    detailSubcategory.hidden = !category.items.length;
+    const itemFilter = category.items.some(item => item.id === detailSubcategory.value) ? detailSubcategory.value : '';
+    detailSubcategory.innerHTML = '<option value="">Todas las subcategorías</option>' + itemOptions(category);
+    detailSubcategory.value = itemFilter;
     const month = monthLabel.format(new Date(`${currentMonth}-01`));
     detailPeriod.options[0].textContent = month;
     const entries = detailPeriod.value === 'all' ? Object.values(source).flat() : source[currentMonth] ?? [];
+    const selection = entries.filter(entry => entry.catId === category.id && (!itemFilter || entry.itemId === itemFilter));
     const query = detailSearch.value.trim().toLocaleLowerCase('es-GT');
-    const movements = entries.filter(entry => {
-        if (entry.catId !== category.id) return false;
+    const movements = selection.filter(entry => {
         const item = category.items.find(candidate => candidate.id === entry.itemId);
         return `${entry.desc} ${item?.label ?? ''}`.toLocaleLowerCase('es-GT').includes(query);
     }).map(entry => ({ ...entry, type: category.type ?? 'expense' }));
@@ -658,15 +749,14 @@ function renderCategoryDetail() {
     icon.textContent = categoryIcon(category);
     icon.className = `category-icon tone-${category.color}`;
     document.getElementById('detailEdit').dataset.id = category.id;
-    const total = detailPeriod.value === 'all'
-        ? entries.filter(entry => entry.catId === category.id).reduce((sum, entry) => sum + entry.amount, 0)
-        : category.amount;
-    const percent = category.limit > 0 ? Math.round(total / category.limit * 100) : 0;
+    const total = selection.reduce((sum, entry) => sum + entry.amount, 0);
+    const limit = itemFilter ? getBudgetVal(itemFilter) : category.limit;
+    const percent = limit > 0 ? Math.round(total / limit * 100) : 0;
     document.getElementById('detailMetrics').innerHTML = `
         <div><span>${income ? 'Ingresos' : 'Gastos'} registrados</span><strong>${money(total)}</strong></div>
         ${detailPeriod.value === 'month' ? `<div><span>${income ? 'Meta del mes' : 'Presupuesto del mes'}</span>
-            <strong>${category.limit ? money(category.limit) : '—'}</strong></div>
-        ${category.limit ? `<progress class="${!income && percent > 100 ? 'over' : ''}" max="100" value="${Math.min(100, percent)}" aria-label="${percent}% del límite"></progress>` : ''}` : ''}
+            <strong>${limit ? money(limit) : '—'}</strong></div>
+        ${limit ? `<progress class="${!income && percent > 100 ? 'over' : ''}" max="100" value="${Math.min(100, percent)}" aria-label="${percent}% del límite"></progress>` : ''}` : ''}
     `;
     document.getElementById('detailMovements').innerHTML = movementList(movements);
 }
@@ -774,9 +864,10 @@ categoryName.addEventListener('input', () => categoryName.setCustomValidity(''))
 categoryForm.addEventListener('submit', saveCategory);
 detailSearch.addEventListener('input', renderCategoryDetail);
 detailPeriod.addEventListener('change', renderCategoryDetail);
+detailSubcategory.addEventListener('change', renderCategoryDetail);
 
 const actions = {
-    openExpense, exportBackup,
+    openExpense, expenseFromCategory, exportBackup, recoverBrowserCatalog,
     addCategory: () => openCategoryEditor(),
     editCategory: id => openCategoryEditor(id),
     viewCategory: openCategoryDetail,
@@ -786,6 +877,7 @@ const actions = {
     showExpenses: () => switchTab('log'),
     showCompare: () => switchTab('compare'), saveActualIncome, saveActualExpense, exportToCSV, exportToPDF,
     chooseBackup: () => document.getElementById('importFile').click(),
+    chooseCatalog: () => document.getElementById('catalogFile').click(),
     currentMonth: useCurrentMonth,
     previousMonth: () => stepMonth(-1),
     nextMonth: () => stepMonth(1),
@@ -805,7 +897,8 @@ document.getElementById('brandHome').addEventListener('click', () => {
     if (!document.getElementById('budgetApp').hidden) switchTab('home');
 });
 document.getElementById('profileButton').addEventListener('click', () => switchTab('profile'));
-document.getElementById('importFile').addEventListener('change', importBackup);
+document.getElementById('importFile').addEventListener('change', event => importBackup(event));
+document.getElementById('catalogFile').addEventListener('change', event => importBackup(event, true));
 document.getElementById('logCat').addEventListener('change', updateLogItems);
 monthSelector.addEventListener('change', changeMonth);
 window.addEventListener('pageshow', event => {
@@ -827,10 +920,11 @@ try {
     setBudget(cloudConfigured ? emptyBudget() : loadLocalBudget());
 } catch {
     setBudget(emptyBudget());
-    alert('No se pudieron leer los datos de este navegador. Puedes importar un respaldo desde Plan.');
+    localLoadFailed = !cloudConfigured;
 }
 
 if (!cloudConfigured) {
+    showLocalBudgetStatus();
     document.getElementById('budgetApp').hidden = false;
     document.getElementById('budgetDock').hidden = false;
     document.getElementById('budgetNav').hidden = false;

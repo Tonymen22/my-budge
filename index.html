@@ -63,6 +63,7 @@
             <button id="syncRetry" type="button" class="secondary-btn" hidden>Reintentar</button>
             <button id="syncReload" type="button" class="secondary-btn" hidden>Cargar versión de la nube</button>
         </div>
+        <p id="localBudgetStatus" class="sync-panel" role="status" hidden></p>
         <header id="monthToolbar" class="month-toolbar">
             <h1 id="viewTitle">Resumen</h1>
             <div class="month-controls">
@@ -90,7 +91,10 @@
                         </button>
                     </div>
                 </div>
-                <div class="balance-rings" aria-hidden="true"></div>
+                <div class="balance-card-footer">
+                    <span class="balance-cardholder">Luis Menéndez</span>
+                    <span class="balance-brand">VISA</span>
+                </div>
             </div>
             <section class="home-categories">
                 <div class="heading-row"><h2>Categorías</h2><button type="button" class="text-button" data-action="addCategory"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg><span>Nueva</span></button></div>
@@ -123,8 +127,13 @@
 <div style="display: flex; gap: 10px; margin-bottom: 20px;">
     <button class="export-btn" style="flex: 1; border-color: var(--blue); color: var(--blue);" data-action="exportBackup">⬇️ Respaldar Datos</button>
     <button class="export-btn" style="flex: 1; border-color: var(--yellow); color: var(--yellow);" data-action="chooseBackup">⬆️ Importar Datos</button>
-    <input type="file" id="importFile" style="display: none;" accept=".json">
+    <input type="file" id="importFile" hidden accept=".json">
+    <input type="file" id="catalogFile" hidden accept=".json">
 </div>
+            <div class="catalog-recovery">
+                <button class="secondary-btn" type="button" data-action="chooseCatalog">Recuperar categorías desde respaldo</button>
+                <button id="recoverBrowserCatalog" class="secondary-btn" type="button" data-action="recoverBrowserCatalog" hidden>Recuperar categorías de este navegador</button>
+            </div>
         </section>
 
         <!-- VISTA 2: INGRESOS -->
@@ -170,8 +179,9 @@
                     <select id="logCat"></select>
                 </div>
                 <div class="form-group">
-                    <label for="logItem">Ítem</label>
-                    <select id="logItem"></select>
+                    <label for="logItem">Subcategoría</label>
+                    <select id="logItem" disabled></select>
+                    <small id="logItemHint">Selecciona una categoría primero.</small>
                 </div>
                 <div class="form-group">
                     <label for="logDate">Fecha</label>
@@ -233,6 +243,13 @@
             <div class="detail-filters">
                 <label class="search-field"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><input id="detailSearch" type="search" placeholder="Buscar movimiento" aria-label="Buscar movimiento"></label>
                 <select id="detailPeriod" aria-label="Período del detalle"><option value="month">Este mes</option><option value="all">Todo</option></select>
+            </div>
+            <div id="detailSubcategories" class="detail-subcategories" hidden>
+                <label class="visually-hidden" for="detailSubcategory">Subcategoría</label>
+                <select id="detailSubcategory"></select>
+                <button id="detailExpense" type="button" class="text-button" data-action="expenseFromCategory">
+                    <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg><span>Gasto</span>
+                </button>
             </div>
             <div id="detailMovements" class="activity-list"></div>
         </dialog>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'presupuesto-app-v7';
+const CACHE_NAME = 'presupuesto-app-v8';
 const ASSETS = [
   './', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
   './budget.css', './budget-data.js', './budget.js', './budget-cloud.js',
@@ -8,9 +8,9 @@ const shellUrls = new Set([...ASSETS.map(path => new URL(path, self.registration
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(async cache => {
-    await cache.addAll(ASSETS);
+    await cache.addAll(ASSETS.map(path => new Request(new URL(path, self.registration.scope), { cache: 'reload' })));
     try {
-      await cache.add(configUrl);
+      await cache.add(new Request(configUrl, { cache: 'reload' }));
     } catch {
       // Local-only deployments may omit the configuration.
     }
