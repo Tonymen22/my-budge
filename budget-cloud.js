@@ -31,6 +31,7 @@
         nav.hidden = !visible;
         profileButton.hidden = !visible;
         accountPanel.hidden = visible;
+        document.dispatchEvent(new CustomEvent('budget-wallet-session', { detail: visible }));
     }
 
     function showStatus(message, { canRetry = false, conflict = false } = {}) {
@@ -156,6 +157,35 @@
         clearTimeout(account.timer);
         const state = account;
         state.timer = setTimeout(() => { if (account === state) sync(state); }, 350);
+    };
+
+    window.budgetWalletRequest = async (action) => {
+        const state = account;
+        if (!state?.ready) return null;
+        const { data, error } = await client.rpc('wallet_shortcut_settings', { p_action: action });
+        if (state !== account || !state.ready) return null;
+        if (error) throw error;
+        return data;
+    };
+
+    window.refreshBudgetFromCloud = async () => {
+        const state = account;
+        if (!state?.ready || state.pending || state.saving || state.conflict || state.refreshing
+            || categoryEditor.open || categoryDetail.open) return;
+        const revision = state.revision;
+        state.refreshing = true;
+        try {
+            const { data, error } = await client.from('budget_workspaces')
+                .select('version, payload').eq('user_id', state.id).maybeSingle();
+            if (account !== state || !state.ready || state.revision !== revision || state.pending
+                || state.saving || error || !data || data.version === revision || categoryEditor.open || categoryDetail.open) return;
+            setBudget(parseBudget(data.payload, defaultSchema));
+            state.revision = data.version;
+        } catch {
+            // Keep the active workspace when a refresh fails.
+        } finally {
+            state.refreshing = false;
+        }
     };
 
     function showProfile(user) {

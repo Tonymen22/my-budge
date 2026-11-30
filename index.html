@@ -96,6 +96,11 @@
                     <span class="balance-brand">VISA</span>
                 </div>
             </div>
+            <button id="walletHomeButton" class="wallet-entry" data-action="openWalletSetup" type="button" hidden>
+                <span class="category-icon tone-blue" aria-hidden="true"><svg class="icon"><use href="#i-wallet"></use></svg></span>
+                <span><strong>Apple Pay</strong><small id="walletHomeLabel">Configurar registro automático</small></span>
+                <svg class="icon" aria-hidden="true"><use href="#i-right"></use></svg>
+            </button>
             <section class="home-categories">
                 <div class="heading-row"><h2>Categorías</h2><button type="button" class="text-button" data-action="addCategory"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg><span>Nueva</span></button></div>
                 <div id="categorySummary" class="category-grid"></div>
@@ -228,6 +233,7 @@
                     <div><dt>Cuenta creada</dt><dd id="profileCreated"></dd></div>
                     <div><dt>Último inicio de sesión</dt><dd id="profileLastSignIn"></dd></div>
                 </dl>
+                <button class="secondary-btn" type="button" data-action="openWalletSetup">Configurar Apple Pay</button>
                 <button id="signOut" type="button" class="secondary-btn">Cerrar sesión</button>
                 <p id="profileStatus" role="status" hidden></p>
             </div>
@@ -279,6 +285,61 @@
                 </div>
             </form>
         </dialog>
+        <dialog id="walletSetup" class="sheet wallet-sheet" aria-labelledby="walletTitle">
+            <div class="sheet-toolbar">
+                <h2 id="walletTitle">Apple Pay</h2>
+                <button id="walletClose" type="button" class="round-button" aria-label="Cerrar Apple Pay">
+                    <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+                </button>
+            </div>
+            <p class="wallet-intro">Registra en Mi Presupuesto los pagos en quetzales que tu iPhone envíe desde Atajos.</p>
+            <div class="wallet-state">
+                <strong id="walletState" role="status">Comprobando conexión…</strong>
+                <p id="walletStateDetail"></p>
+            </div>
+            <p id="walletFeedback" class="wallet-feedback" role="status" hidden></p>
+            <ol class="wallet-steps">
+                <li>
+                    <h3>Conecta tu cuenta</h3>
+                    <p>Genera un código y guárdalo solo en tu atajo. Si generas otro, reemplaza el anterior.</p>
+                    <div class="wallet-actions">
+                        <button id="walletGenerate" type="button" class="secondary-btn" disabled>Generar código</button>
+                        <button id="walletDisconnect" type="button" class="secondary-btn" hidden>Desconectar</button>
+                    </div>
+                    <label id="walletTokenField" class="wallet-field" hidden>
+                        Código de conexión <input id="walletToken" type="password" readonly autocomplete="off" spellcheck="false">
+                    </label>
+                    <button id="walletCopyToken" type="button" class="secondary-btn" hidden>Copiar código</button>
+                </li>
+                <li>
+                    <h3>Instala y activa el atajo</h3>
+                    <div class="wallet-actions">
+                        <a id="walletInstall" class="secondary-btn" hidden>Agregar atajo</a>
+                        <a href="shortcuts://" class="secondary-btn">Abrir Atajos</a>
+                    </div>
+                    <p>En Atajos, ve a <strong>Automatización → Transacción</strong>. Elige tu tarjeta, selecciona <strong>Ejecutar inmediatamente</strong> y usa el atajo <strong>Mi Presupuesto · Apple Pay</strong>. Pasa la entrada de la automatización al atajo.</p>
+                    <details open id="walletManual">
+                        <summary>Configurar el atajo manualmente</summary>
+                        <p>Crea un atajo llamado <strong>Mi Presupuesto · Apple Pay</strong>. Agrega <strong>Obtener contenido de URL</strong>, con método <strong>POST</strong>, cuerpo <strong>JSON</strong> y el encabezado <code>apikey</code>.</p>
+                        <label class="wallet-field">URL del registro<input id="walletEndpoint" type="text" readonly spellcheck="false"></label>
+                        <div class="wallet-actions">
+                            <button id="walletCopyUrl" type="button" class="secondary-btn">Copiar URL</button>
+                            <button id="walletCopyKey" type="button" class="secondary-btn">Copiar valor de apikey</button>
+                        </div>
+                        <p>Para la primera prueba, agrega <code>p_token</code> con tu código y <code>p_mode</code> con <code>test</code>. Ejecuta el atajo y vuelve aquí.</p>
+                        <p>Después de comprobar la conexión, cambia <code>p_mode</code> a <code>payment</code>. Agrega <code>p_amount</code> como número usando <strong>Cantidad</strong>, <code>p_merchant</code> con <strong>Comercio</strong> y <code>p_currency</code> con <code>GTQ</code>. Usa el valor fijo GTQ solo para pagos que Wallet reporte en quetzales.</p>
+                    </details>
+                </li>
+                <li>
+                    <h3>Verifica la conexión</h3>
+                    <p>La prueba desde Atajos confirma el envío sin crear ningún gasto. El primer registro recibido por la automatización aparecerá en <strong>Gastos</strong> bajo la categoría <strong>Apple Pay</strong>.</p>
+                    <div class="wallet-actions">
+                        <a id="walletRunTest" class="secondary-btn" hidden>Ejecutar prueba en Atajos</a>
+                        <button id="walletRefresh" type="button" class="secondary-btn">Comprobar ahora</button>
+                    </div>
+                </li>
+            </ol>
+        </dialog>
         </main>
     </div>
 
@@ -286,5 +347,6 @@
     <script src="budget-data.js"></script>
     <script src="budget.js"></script>
     <script src="budget-cloud.js"></script>
+    <script src="budget-wallet.js"></script>
 </body>
 </html>

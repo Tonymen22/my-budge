@@ -868,6 +868,7 @@ detailSubcategory.addEventListener('change', renderCategoryDetail);
 
 const actions = {
     openExpense, expenseFromCategory, exportBackup, recoverBrowserCatalog,
+    openWalletSetup: () => window.openBudgetWalletSetup?.(),
     addCategory: () => openCategoryEditor(),
     editCategory: id => openCategoryEditor(id),
     viewCategory: openCategoryDetail,

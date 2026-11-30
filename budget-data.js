@@ -35,8 +35,12 @@ function parseBudget(raw, defaultSchema) {
         const value = raw[key];
         return [key, typeof value === 'string' ? JSON.parse(value) : value];
     }));
-    const sourceSchema = fields.schema ?? defaultSchema;
+    let sourceSchema = fields.schema ?? defaultSchema;
     if (!Array.isArray(sourceSchema)) throw new Error('El catálogo de categorías no es válido.');
+    // A first payment can create the cloud workspace before the app saves its starter catalog.
+    if (raw.wallet_seeded === true) {
+        sourceSchema = [...defaultSchema.filter(category => !sourceSchema.some(saved => saved?.id === category.id)), ...sourceSchema];
+    }
     const seenCategories = new Set();
     const seenItems = new Set();
     const schema = sourceSchema.map(category => {

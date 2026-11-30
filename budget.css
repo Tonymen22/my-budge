@@ -315,3 +315,26 @@ input[type="date"] { min-width: 0; }
     .section, .cat-compare-card { break-inside: avoid; box-shadow: none; }
     * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+.wallet-entry {
+    width: 100%; display: flex; align-items: center; gap: 11px; text-align: left;
+    margin-top: 14px; padding: 9px 13px; border: 1px solid var(--border); border-radius: 17px; background: var(--card);
+}
+.wallet-entry > span:nth-child(2) { flex: 1; }
+.wallet-entry small, .wallet-state p { display: block; margin-top: 3px; color: var(--text-muted); }
+.wallet-sheet { width: min(calc(100% - 28px), 600px); }
+.wallet-sheet .wallet-intro { margin-bottom: 14px; color: var(--text-muted); }
+.wallet-state { background: #e3eee7; border-radius: 16px; padding: 12px 14px; }
+.wallet-feedback { margin-top: 9px; font-size: .9rem; }
+.wallet-steps { margin: 18px 0 0; padding-left: 24px; }
+.wallet-steps > li { margin-bottom: 16px; padding-left: 4px; }
+.wallet-steps > li::marker { color: var(--accent); font-weight: 700; }
+.wallet-steps h3 { font-size: 1rem; margin: 0 0 5px; }
+.wallet-steps p { margin: 5px 0 9px; color: var(--text-muted); font-size: .92rem; line-height: 1.45; }
+.wallet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 7px 0; }
+.wallet-actions a { display: inline-flex; align-items: center; color: var(--accent); text-decoration: none; }
+.wallet-field { display: grid; gap: 4px; margin: 8px 0; font-size: .9rem; }
+.wallet-field input { width: 100%; min-height: 44px; border: 1px solid var(--border); border-radius: 12px; background: white; padding: 0 8px; color: var(--text); }
+.wallet-steps details { padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; }
+.wallet-steps summary { cursor: pointer; font-size: .92rem; font-weight: 650; }
+@media print { .wallet-entry { display: none; } }

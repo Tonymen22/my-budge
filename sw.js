@@ -1,7 +1,7 @@
-const CACHE_NAME = 'presupuesto-app-v8';
+const CACHE_NAME = 'presupuesto-app-v9';
 const ASSETS = [
   './', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
-  './budget.css', './budget-data.js', './budget.js', './budget-cloud.js',
+  './budget.css', './budget-data.js', './budget.js', './budget-cloud.js', './budget-wallet.js',
 ];
 const configUrl = new URL('./supabase-config.js', self.registration.scope).href;
 const shellUrls = new Set([...ASSETS.map(path => new URL(path, self.registration.scope).href), configUrl]);
