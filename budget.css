@@ -338,3 +338,11 @@ input[type="date"] { min-width: 0; }
 .wallet-steps details { padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; }
 .wallet-steps summary { cursor: pointer; font-size: .92rem; font-weight: 650; }
 @media print { .wallet-entry { display: none; } }
+
+.wallet-review-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; padding: 8px 10px 8px 14px; background: #e3eee7; border-radius: 16px; font-weight: 650; }
+#nav-log { position: relative; }
+#walletReviewBadge { position: absolute; top: 1px; right: 3px; min-width: 17px; padding: 1px 3px; color: white; background: var(--accent); border-radius: 10px; font-size: .67rem; line-height: 14px; }
+.wallet-remember { display: flex; align-items: center; gap: 8px; margin: 8px 0 14px; }
+.wallet-remember input { min-width: 19px; min-height: 19px; accent-color: var(--accent); }
+#walletReviewFeedback:empty { display: none; }
+@media print { .wallet-review-notice { display: none; } }

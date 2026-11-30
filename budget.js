@@ -378,6 +378,8 @@ function renderLogHistory() {
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
                 <div class="log-amount">Q ${formatMoney(tx.amount)}</div>
+                ${tx.id.startsWith('tx_ap_') && window.classifyBudgetWalletExpense
+                    ? `<button type="button" class="icon-btn" data-action="reviewWalletExpense" data-id="${tx.id}" aria-label="Clasificar gasto de Apple Pay">${uiIcon('edit')}</button>` : ''}
                 <button class="icon-btn" data-action="deleteActual" data-id="${tx.id}">×</button>
             </div>
         </div>`;
@@ -484,6 +486,7 @@ function updateGlobalHeader() {
         ...getIncomesForMonth().map(entry => ({ ...entry, type: 'income' })),
     ], 5);
     if (categoryDetail.open) renderCategoryDetail();
+    document.dispatchEvent(new Event('budget-wallet-updated'));
 }
 
 function csvCell(value) {
@@ -869,6 +872,7 @@ detailSubcategory.addEventListener('change', renderCategoryDetail);
 const actions = {
     openExpense, expenseFromCategory, exportBackup, recoverBrowserCatalog,
     openWalletSetup: () => window.openBudgetWalletSetup?.(),
+    reviewWalletExpense: id => window.openBudgetWalletReview?.(id),
     addCategory: () => openCategoryEditor(),
     editCategory: id => openCategoryEditor(id),
     viewCategory: openCategoryDetail,

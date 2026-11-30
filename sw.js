@@ -1,4 +1,4 @@
-const CACHE_NAME = 'presupuesto-app-v9';
+const CACHE_NAME = 'presupuesto-app-v10';
 const ASSETS = [
   './', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
   './budget.css', './budget-data.js', './budget.js', './budget-cloud.js', './budget-wallet.js',

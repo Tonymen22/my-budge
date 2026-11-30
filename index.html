@@ -53,7 +53,7 @@
             <button id="nav-home" class="nav-item active" type="button" aria-current="page" data-tab="home"><svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg><span>Inicio</span></button>
             <button id="nav-plan" class="nav-item" type="button" data-tab="plan"><svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg><span>Plan</span></button>
             <button id="nav-income" class="nav-item" type="button" data-tab="income"><svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg><span>Ingresos</span></button>
-            <button id="nav-log" class="nav-item" type="button" data-tab="log"><svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg><span>Gastos</span></button>
+            <button id="nav-log" class="nav-item" type="button" data-tab="log"><svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg><span>Gastos</span><span id="walletReviewBadge" aria-hidden="true" hidden></span></button>
             <button id="nav-compare" class="nav-item" type="button" data-tab="compare"><svg class="icon" aria-hidden="true"><use href="#i-chart"></use></svg><span>Comparar</span></button>
         </nav>
         <button class="quick-expense" type="button" data-action="openExpense" aria-label="Registrar gasto" title="Registrar gasto"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
@@ -64,6 +64,10 @@
             <button id="syncReload" type="button" class="secondary-btn" hidden>Cargar versión de la nube</button>
         </div>
         <p id="localBudgetStatus" class="sync-panel" role="status" hidden></p>
+        <aside id="walletReviewNotice" class="wallet-review-notice" hidden>
+            <span id="walletReviewCount" role="status"></span>
+            <button type="button" id="walletOpenReview" class="text-button">Revisar</button>
+        </aside>
         <header id="monthToolbar" class="month-toolbar">
             <h1 id="viewTitle">Resumen</h1>
             <div class="month-controls">
@@ -283,6 +287,29 @@
                     <fieldset id="categoryColors" class="swatches"><legend class="visually-hidden">Color de la categoría</legend></fieldset>
                     <button id="editorDelete" class="danger-button" type="button" data-action="deleteCategory" hidden>Eliminar categoría</button>
                 </div>
+            </form>
+        </dialog>
+        <dialog id="walletReview" class="sheet wallet-sheet" aria-labelledby="walletReviewTitle">
+            <div class="sheet-toolbar">
+                <h2 id="walletReviewTitle">Clasificar Apple Pay</h2>
+                <button id="walletReviewClose" type="button" class="round-button" aria-label="Cerrar revisión">×</button>
+            </div>
+            <form id="walletReviewForm">
+                <div class="form-group">
+                    <label for="walletReviewExpense">Gasto</label>
+                    <select id="walletReviewExpense" required></select>
+                </div>
+                <div class="form-group">
+                    <label for="walletReviewCategory">Categoría</label>
+                    <select id="walletReviewCategory" required></select>
+                </div>
+                <div class="form-group">
+                    <label for="walletReviewItem">Subcategoría</label>
+                    <select id="walletReviewItem"></select>
+                </div>
+                <label class="wallet-remember"><input type="checkbox" id="walletRememberMerchant" checked> Recordar categoría e ítem para este comercio</label>
+                <p id="walletReviewFeedback" class="wallet-feedback" role="status"></p>
+                <button type="submit" class="primary-btn">Guardar clasificación</button>
             </form>
         </dialog>
         <dialog id="walletSetup" class="sheet wallet-sheet" aria-labelledby="walletTitle">

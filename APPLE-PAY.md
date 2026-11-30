@@ -34,3 +34,12 @@ En tu próxima compra habitual con esa tarjeta acercando el iPhone al lector, vu
 4. La PWA mostrará **Agregar atajo** y **Ejecutar prueba en Atajos**. El primer botón abre la importación de iCloud. El segundo ejecuta el atajo instalado con la entrada `test`. **Abrir Atajos** funciona independientemente del enlace de iCloud. La selección de tarjeta y activación de la automatización se hacen dentro de Atajos.
 
 El registro se realiza en Supabase y puede completarse con la PWA cerrada. Al volver al presupuesto, la app puede actualizar la vista si no hay cambios locales pendientes. Si hay un conflicto de sincronización, se conserva el borrador de la pestaña y se muestra el aviso habitual antes de cargar la versión de la nube.
+
+## Clasificar gastos y recordar comercios
+
+1. En el **SQL Editor** de tu proyecto, ejecuta `003_wallet_merchant_categories.sql` después de la migración `002_wallet_shortcut.sql` que ya usa Apple Pay.
+2. Publica los archivos web de esta actualización. Conserva tu configuración de Supabase. Si la PWA instalada muestra la interfaz anterior, cierra todas sus ventanas y ábrela de nuevo.
+3. Al abrir la app o mientras está visible, el aviso **Gastos de Apple Pay por clasificar** muestra los gastos que conservan la categoría provisional Apple Pay, incluidos los anteriores. Toca **Revisar**, elige el gasto, la categoría y el ítem. También puedes abrir la edición desde el lápiz de un gasto de Apple Pay en **Gastos**.
+4. Deja marcada **Recordar categoría e ítem para este comercio** para aplicar esa elección a futuros pagos. Desmárcala para cambiar solo ese gasto. La regla es por cuenta y compara el nombre completo del comercio, ignorando mayúsculas, minúsculas y espacios repetidos. Una variante con texto adicional puede requerir una nueva clasificación. Si la categoría o el ítem ya no existe, los pagos vuelven a quedar por clasificar.
+
+El aviso de la PWA se actualiza al volver a la aplicación y periódicamente mientras está abierta. El atajo ya instalado sigue enviando pagos con los mismos campos. Para recibir además un aviso de iPhone con la PWA cerrada, añade después de **Obtener contenido de URL** una acción para obtener el valor de diccionario `needs_category` de la respuesta. Si ese valor es verdadero, usa **Mostrar notificación** con «Tienes un gasto de Apple Pay por clasificar». También puedes mostrar una notificación de confirmación cuando `ok` sea verdadero y `duplicate` sea falso, si quieres enterarte de los pagos que se clasificaron automáticamente.

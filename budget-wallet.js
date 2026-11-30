@@ -17,6 +17,122 @@
     let connection;
     let pending = false;
     let generation = 0;
+    let refreshedPayment;
+
+    const review = byId('walletReview');
+    const reviewForm = byId('walletReviewForm');
+    const expenseSelect = byId('walletReviewExpense');
+    const categorySelect = byId('walletReviewCategory');
+    const itemSelect = byId('walletReviewItem');
+    const remember = byId('walletRememberMerchant');
+    const reviewFeedback = byId('walletReviewFeedback');
+    const reviewButton = reviewForm.querySelector('[type="submit"]');
+    let reviewExpenses = [];
+
+    function walletExpenses() {
+        return Object.entries(allActuals).flatMap(([month, entries]) => entries
+            .filter(expense => expense.id.startsWith('tx_ap_'))
+            .map(expense => ({ month, expense })))
+            .sort((a, b) => b.expense.date.localeCompare(a.expense.date));
+    }
+
+    function needsCategory(expense) {
+        return expense.catId === 'cat_apple_pay';
+    }
+
+    function renderWalletNotice() {
+        const notice = byId('walletReviewNotice');
+        const badge = byId('walletReviewBadge');
+        if (home.hidden) {
+            notice.hidden = true;
+            badge.hidden = true;
+            return;
+        }
+        const total = walletExpenses().filter(({ expense }) => needsCategory(expense)).length;
+        notice.hidden = total === 0;
+        badge.hidden = notice.hidden;
+        badge.textContent = total > 99 ? '99+' : String(total);
+        byId('walletReviewCount').textContent = total === 1 ? '1 gasto de Apple Pay por clasificar'
+            : `${total} gastos de Apple Pay por clasificar`;
+    }
+
+    function updateReviewItems(itemId = '') {
+        const category = schema.find(candidate => candidate.id === categorySelect.value);
+        const items = category?.items ?? [];
+        itemSelect.replaceChildren(new Option(items.length ? 'Selecciona una subcategoría' : 'Sin subcategoría', ''));
+        for (const item of items) itemSelect.add(new Option(item.label, item.id));
+        itemSelect.disabled = items.length === 0;
+        itemSelect.required = items.length > 0;
+        if (items.some(item => item.id === itemId)) itemSelect.value = itemId;
+    }
+
+    function showReviewExpense() {
+        const entry = reviewExpenses[Number(expenseSelect.value)];
+        categorySelect.replaceChildren(new Option('Selecciona una categoría', ''));
+        for (const category of schema.filter(cat => cat.type !== 'income' && cat.id !== 'cat_apple_pay')) {
+            categorySelect.add(new Option(category.title, category.id));
+        }
+        if (entry && Array.from(categorySelect.options).some(option => option.value === entry.expense.catId)) {
+            categorySelect.value = entry.expense.catId;
+        }
+        updateReviewItems(entry?.expense.itemId);
+        remember.checked = true;
+        reviewFeedback.textContent = categorySelect.options.length === 1 ? 'Crea una categoría de gastos desde Plan.' : '';
+        reviewButton.disabled = !entry || categorySelect.options.length === 1;
+    }
+
+    window.openBudgetWalletReview = id => {
+        if (home.hidden || review.open) return;
+        reviewExpenses = walletExpenses().filter(({ expense }) => needsCategory(expense) || expense.id === id);
+        if (!reviewExpenses.length) return;
+        expenseSelect.replaceChildren(...reviewExpenses.map(({ expense }, index) => new Option(
+            `${expense.desc} · ${money(expense.amount)} · ${expense.date}`, String(index))));
+        if (id) expenseSelect.value = String(reviewExpenses.findIndex(({ expense }) => expense.id === id));
+        showReviewExpense();
+        review.showModal();
+    };
+
+    byId('walletOpenReview').addEventListener('click', () => window.openBudgetWalletReview());
+    byId('walletReviewClose').addEventListener('click', () => {
+        if (!reviewForm.getAttribute('aria-busy')) review.close();
+    });
+    review.addEventListener('cancel', event => {
+        if (reviewForm.getAttribute('aria-busy')) event.preventDefault();
+    });
+    expenseSelect.addEventListener('change', showReviewExpense);
+    categorySelect.addEventListener('change', () => updateReviewItems());
+    document.addEventListener('budget-wallet-updated', renderWalletNotice);
+    reviewForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        const entry = reviewExpenses[Number(expenseSelect.value)];
+        if (!entry || reviewButton.disabled) return;
+        reviewButton.disabled = true;
+        reviewForm.setAttribute('aria-busy', 'true');
+        reviewFeedback.textContent = 'Guardando…';
+        try {
+            const saved = await window.classifyBudgetWalletExpense({
+                p_expense_id: entry.expense.id, p_month: entry.month, p_category_id: categorySelect.value,
+                p_item_id: itemSelect.value, p_remember: remember.checked,
+            });
+            if (saved && review.open) {
+                review.close();
+                const target = byId('walletReviewNotice').hidden ? byId('nav-log') : byId('walletOpenReview');
+                target.focus();
+            }
+        } catch (error) {
+            const messages = {
+                P0002: 'El gasto ya no está disponible. Cierra la revisión y vuelve a abrirla.',
+                '22023': 'La categoría o la subcategoría cambió. Cierra la revisión y vuelve a intentarlo.',
+                PGRST202: 'Primero aplica la migración de categorías de Apple Pay en Supabase.',
+                '42883': 'Primero aplica la migración de categorías de Apple Pay en Supabase.',
+            };
+            reviewFeedback.textContent = messages[error.code]
+                ?? (error instanceof Error ? error.message : 'No se pudo guardar la clasificación. Inténtalo de nuevo.');
+        } finally {
+            reviewForm.removeAttribute('aria-busy');
+            reviewButton.disabled = false;
+        }
+    });
 
     byId('walletEndpoint').value = endpoint;
     if (/^https:\/\/www\.icloud\.com\/shortcuts\/[a-f0-9]{32}\/?$/i.test(config.walletShortcutICloudLink ?? '')) {
@@ -75,7 +191,10 @@
             if (action === 'revoke') revealToken();
             if (interactive) showFeedback(action === 'rotate' ? 'Copia el código antes de cerrar esta pantalla.'
                 : action === 'revoke' ? 'Se revocó el código de conexión.' : 'Estado actualizado.');
-            if (status.last_payment_at) await window.refreshBudgetFromCloud?.();
+            if (status.last_payment_at && (interactive || status.last_payment_at !== refreshedPayment)) {
+                const refreshed = await window.refreshBudgetFromCloud?.();
+                if (generation === currentGeneration && refreshed) refreshedPayment = status.last_payment_at;
+            }
         } catch (error) {
             if (generation !== currentGeneration) return;
             const missing = ['PGRST202', '42883'].includes(error?.code);
@@ -131,12 +250,15 @@
     byId('walletRefresh').addEventListener('click', () => request('status', true));
     document.addEventListener('budget-wallet-session', event => {
         home.hidden = !event.detail;
+        renderWalletNotice();
         if (event.detail) {
             request();
         } else {
             generation++;
             pending = false;
             connection = undefined;
+            refreshedPayment = undefined;
+            if (review.open) review.close();
             if (dialog.open) dialog.close();
             revealToken();
             render();
@@ -147,9 +269,10 @@
     });
     if (!byId('budgetApp').hidden) {
         home.hidden = false;
+        renderWalletNotice();
         request();
     }
     setInterval(() => {
-        if (dialog.open && !document.hidden) request();
-    }, 5000);
+        if (!document.hidden && !home.hidden && (dialog.open || connection?.configured)) request();
+    }, 15000);
 })();

@@ -168,9 +168,16 @@
         return data;
     };
 
+    function applyWalletBudget(payload) {
+        const dateInputs = ['logDate', 'incomeLogDate'].map(id => document.getElementById(id));
+        const dates = dateInputs.map(input => input.value);
+        setBudget(parseBudget(payload, defaultSchema));
+        dateInputs.forEach((input, index) => { input.value = dates[index]; });
+    }
+
     window.refreshBudgetFromCloud = async () => {
         const state = account;
-        if (!state?.ready || state.pending || state.saving || state.conflict || state.refreshing
+        if (!state?.ready || state.pending || state.saving || state.conflict || state.reviewing || state.refreshing
             || categoryEditor.open || categoryDetail.open) return;
         const revision = state.revision;
         state.refreshing = true;
@@ -178,13 +185,34 @@
             const { data, error } = await client.from('budget_workspaces')
                 .select('version, payload').eq('user_id', state.id).maybeSingle();
             if (account !== state || !state.ready || state.revision !== revision || state.pending
-                || state.saving || error || !data || data.version === revision || categoryEditor.open || categoryDetail.open) return;
-            setBudget(parseBudget(data.payload, defaultSchema));
+                || state.saving || state.reviewing || error || categoryEditor.open || categoryDetail.open) return false;
+            if (!data || data.version === revision) return true;
+            applyWalletBudget(data.payload);
             state.revision = data.version;
+            return true;
         } catch {
-            // Keep the active workspace when a refresh fails.
+            return false;
         } finally {
             state.refreshing = false;
+        }
+    };
+
+    window.classifyBudgetWalletExpense = async args => {
+        const state = account;
+        if (!state?.ready || state.pending || state.saving || state.conflict || state.reviewing) {
+            throw new Error('Espera a que termine la sincronización del presupuesto.');
+        }
+        state.reviewing = true;
+        try {
+            const { data, error } = await client.rpc('wallet_classify_expense', args);
+            if (account !== state || !state.ready) return false;
+            if (error) throw error;
+            if (state.pending || state.saving) return true;
+            applyWalletBudget(data.payload);
+            state.revision = data.version;
+            return true;
+        } finally {
+            state.reviewing = false;
         }
     };
 
