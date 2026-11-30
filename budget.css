@@ -377,3 +377,9 @@ input[type="date"] { min-width: 0; }
 .card-profile-form button { justify-self: start; }
 #cardProfileStatus { font-size: .9rem; color: var(--text-muted); }
 #cardProfileStatus:empty { display: none; }
+
+.log-move-button {
+    margin-top: 3px; min-height: 38px; padding: 3px 0; border: 0; background: transparent;
+    color: var(--accent); text-align: left; font-size: .84rem; font-weight: 650;
+}
+.log-move-button:hover { text-decoration: underline; }

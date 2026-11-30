@@ -371,11 +371,15 @@ function renderLogHistory() {
         const cat = schema.find(c => c.id === tx.catId);
         const item = cat ? cat.items.find(i => i.id === tx.itemId) : null;
         const itemLabel = item?.label ?? (tx.itemId ? 'Subcategoría eliminada' : cat?.title ?? 'Categoría eliminada');
+        const isWallet = tx.id.startsWith('tx_ap_');
+        const moved = isWallet && tx.date.slice(0, 7) !== currentMonth;
+        const destination = nextBudgetMonth(currentMonth);
         html += `
         <div class="log-item-card" style="border-left-color: var(--${budgetColor(tx.color)})">
             <div class="log-info">
                 <div class="log-desc">${escapeHtml(tx.desc)}</div>
-                <div class="log-meta">${escapeHtml(itemLabel)} • ${escapeHtml(tx.date)}</div>
+                <div class="log-meta">${escapeHtml(itemLabel)} • ${moved ? 'Compra del ' : ''}${escapeHtml(tx.date)}</div>
+                ${isWallet && destination ? `<button type="button" class="log-move-button" data-action="moveWalletExpense" data-id="${tx.id}">Pasar a ${escapeHtml(monthLabel.format(new Date(destination + '-01')))}</button>` : ''}
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
                 <div class="log-amount">Q ${formatMoney(tx.amount)}</div>
@@ -386,6 +390,28 @@ function renderLogHistory() {
         </div>`;
     });
     container.innerHTML = html;
+}
+
+function nextBudgetMonth(month) {
+    const date = new Date(month + '-01T00:00:00Z');
+    date.setUTCMonth(date.getUTCMonth() + 1);
+    const next = date.toISOString().slice(0, 7);
+    return monthPattern.test(next) ? next : null;
+}
+
+function moveWalletExpense(id) {
+    const source = currentMonth;
+    const destination = nextBudgetMonth(source);
+    const expense = getActualsForMonth().find(entry => entry.id === id && entry.id.startsWith('tx_ap_'));
+    if (!destination || !expense || localLoadFailed
+        || allActuals[destination]?.some(entry => entry.id === id)) return;
+
+    const label = monthLabel.format(new Date(destination + '-01'));
+    if (!confirm(`¿Pasar ${expense.desc} (${money(expense.amount)}) al presupuesto de ${label}?`)) return;
+    allActuals[source] = getActualsForMonth().filter(entry => entry.id !== id);
+    (allActuals[destination] ??= []).unshift(expense);
+    saveAll();
+    chooseMonth(destination);
 }
 
 function deleteActual(txId) {
@@ -859,6 +885,7 @@ const actions = {
     openExpense, expenseFromCategory, exportBackup,
     openWalletSetup: () => window.openBudgetWalletSetup?.(),
     reviewWalletExpense: id => window.openBudgetWalletReview?.(id),
+    moveWalletExpense,
     addCategory: () => openCategoryEditor(),
     editCategory: id => openCategoryEditor(id),
     viewCategory: openCategoryDetail,
