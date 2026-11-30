@@ -1,12 +1,20 @@
-const CACHE_NAME = 'presupuesto-app-v6';
+const CACHE_NAME = 'presupuesto-app-v7';
 const ASSETS = [
   './', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
-  './budget.css', './budget-data.js', './budget.js', './budget-cloud.js', './supabase-config.js',
+  './budget.css', './budget-data.js', './budget.js', './budget-cloud.js',
 ];
-const shellUrls = new Set(ASSETS.map(path => new URL(path, self.registration.scope).href));
+const configUrl = new URL('./supabase-config.js', self.registration.scope).href;
+const shellUrls = new Set([...ASSETS.map(path => new URL(path, self.registration.scope).href), configUrl]);
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));
+  event.waitUntil(caches.open(CACHE_NAME).then(async cache => {
+    await cache.addAll(ASSETS);
+    try {
+      await cache.add(configUrl);
+    } catch {
+      // Local-only deployments may omit the configuration.
+    }
+  }));
 });
 
 self.addEventListener('activate', event => {

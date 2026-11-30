@@ -25,7 +25,7 @@ function stepMonth(delta) {
     const date = new Date(`${currentMonth}-01T00:00:00Z`);
     date.setUTCMonth(date.getUTCMonth() + delta);
     const month = date.toISOString().slice(0, 7);
-    if (monthPattern.test(month)) chooseMonth(month);
+    if (monthPattern.test(month) && !month.startsWith('0000-')) chooseMonth(month);
 }
 
 function useCurrentMonth() {
@@ -60,6 +60,7 @@ function emptyBudget() {
 }
 
 function setBudget(data) {
+    closeCategorySheets();
     ({ schema, values: allValues, actuals: allActuals, incomes: allIncomes } = data);
     changeMonth();
 }
@@ -70,7 +71,7 @@ function currentBudget() {
 
 function loadLocalBudget() {
     const stored = Object.fromEntries(budgetFields.map(key => [key, localStorage.getItem(`budget_${key}`)]));
-    return parseBudget(stored, defaultSchema);
+    return Object.values(stored).some(value => value !== null) ? parseBudget(stored, defaultSchema) : emptyBudget();
 }
 
 function monthDate() {
@@ -80,7 +81,7 @@ function monthDate() {
 
 // ----------- NAVEGACIÓN -----------
 const viewTitles = {
-    home: 'Resumen mensual', plan: 'Plan del mes', income: 'Ingresos', log: 'Gastos', compare: 'Comparar',
+    home: 'Resumen', plan: 'Plan del mes', income: 'Ingresos', log: 'Gastos', compare: 'Comparar',
 };
 
 function switchTab(tabName, el = document.getElementById(`nav-${tabName}`)) {
@@ -132,8 +133,7 @@ function changeMonth() {
 
 // ----------- DATOS -----------
 function getBudgetVal(id) {
-    if (!allValues[currentMonth]) allValues[currentMonth] = {};
-    return allValues[currentMonth][id] || 0;
+    return allValues[currentMonth]?.[id] ?? 0;
 }
 
 function getActualsForMonth() {
@@ -163,15 +163,15 @@ function openExpense() {
 function renderPlanTab() {
     const container = document.getElementById('appContainer');
     let html = '';
-    schema.forEach(cat => {
+    schema.filter(cat => cat.type !== 'income').forEach(cat => {
         html += `
         <div class="section ${budgetColor(cat.color)}-section">
             <div class="section-header">
                 <div style="display: flex; align-items: center;"><span class="dot bg-${budgetColor(cat.color)}"></span> ${escapeHtml(cat.title)}</div>
                 <div style="display:flex; align-items:center; gap:5px;">
                     <div id="total-${cat.id}" class="total-amount" style="margin-right: 10px;">Q 0</div>
-                    <button class="icon-btn" style="font-size: 1rem;" data-action="editCategory" data-id="${cat.id}">✏️</button>
-                    <button class="icon-btn" data-action="deleteCategory" data-id="${cat.id}">×</button>
+                    <button class="icon-btn" style="font-size: 1rem;" data-action="editCategory" aria-label="Editar categoría" data-id="${cat.id}">${uiIcon('edit')}</button>
+                    <button class="icon-btn" data-action="deleteCategory" aria-label="Eliminar categoría" data-id="${cat.id}">${uiIcon('close')}</button>
                 </div>
             </div>
             <div class="grid">`;
@@ -189,9 +189,9 @@ function renderPlanTab() {
                         </div>
                     </div>
                     <div class="slider-row">
-                        <input type="range" class="slider" data-id="${item.id}" min="0" max="${sliderMax}" value="${val}">
+                        <input type="range" class="slider" aria-label="${escapeHtml(item.label)}" data-id="${item.id}" min="0" max="${sliderMax}" value="${val}">
                         <div class="input-prefix" style="width: 110px; flex-shrink: 0;">
-                            <span>Q</span><input type="number" class="num-input" data-id="${item.id}" value="${val}">
+                            <span>Q</span><input type="number" class="num-input" aria-label="Presupuesto de ${escapeHtml(item.label)}" data-id="${item.id}" min="0" step="0.01" value="${val}">
                         </div>
                     </div>
                 </div>`;
@@ -207,7 +207,7 @@ function renderPlanTab() {
     document.getElementById('incomeInput').value = getBudgetVal('income');
 
     document.getElementById('incomeInput').oninput = e => {
-        allValues[currentMonth]['income'] = parseFloat(e.target.value) || 0;
+        (allValues[currentMonth] ??= {}).income = numericBudgetValue(e.target.value) ?? 0;
         saveAll();
     };
 
@@ -216,7 +216,7 @@ function renderPlanTab() {
         const num = group.querySelector('.num-input');
         const id = num.getAttribute('data-id');
         const update = (val) => {
-            allValues[currentMonth][id] = parseFloat(val) || 0;
+            (allValues[currentMonth] ??= {})[id] = numericBudgetValue(val) ?? 0;
             saveAll();
             updateCategoryTotals();
         };
@@ -232,8 +232,7 @@ function renderPlanTab() {
 
 function updateCategoryTotals() {
     schema.forEach(cat => {
-        let catSum = 0;
-        cat.items.forEach(item => { catSum += getBudgetVal(item.id); });
+        const catSum = categoryLimit(cat);
         const el = document.getElementById(`total-${cat.id}`);
         if(el) el.innerText = `Q ${formatMoney(catSum)}`;
     });
@@ -245,9 +244,10 @@ function saveActualIncome() {
     const desc = document.getElementById('incomeLogDesc').value;
     const date = document.getElementById('incomeLogDate').value;
 
-    if (!Number.isFinite(amount) || amount <= 0 || !date) return alert("Ingresa un monto mayor que cero y una fecha.");
+    if (!Number.isFinite(amount) || amount <= 0 || !validBudgetDate(date)) return alert("Ingresa un monto mayor que cero y una fecha.");
 
-    const newInc = { id: `inc_${crypto.randomUUID()}`, amount, desc: desc || 'Ingreso', date };
+    const catId = document.getElementById('incomeLogCat').value;
+    const newInc = { id: `inc_${crypto.randomUUID()}`, amount, desc: desc || 'Ingreso', date, ...(catId && { catId }) };
     recordMovement(allIncomes, newInc);
 
     document.getElementById('incomeLogAmount').value = '';
@@ -258,6 +258,11 @@ function saveActualIncome() {
 function renderIncomeHistory() {
     const container = document.getElementById('incomeHistoryContainer');
     const incomes = getIncomesForMonth();
+    const select = document.getElementById('incomeLogCat');
+    const selection = select.value;
+    select.innerHTML = '<option value="">Sin categoría</option>' + schema.filter(cat => cat.type === 'income')
+        .map(cat => `<option value="${cat.id}">${escapeHtml(cat.title)}</option>`).join('');
+    select.value = Array.from(select.options).some(option => option.value === selection) ? selection : '';
     if(incomes.length === 0) {
         container.innerHTML = '<div style="color:var(--text-muted); text-align:center; padding: 20px;">No hay ingresos registrados este mes.</div>';
         return;
@@ -268,7 +273,7 @@ function renderIncomeHistory() {
         <div class="log-item-card" style="border-left-color: var(--green)">
             <div class="log-info">
                 <div class="log-desc">${escapeHtml(inc.desc)}</div>
-                <div class="log-meta">${escapeHtml(inc.date)}</div>
+                <div class="log-meta">${escapeHtml(schema.find(cat => cat.id === inc.catId)?.title ?? 'Ingreso')} · ${escapeHtml(inc.date)}</div>
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
                 <div class="log-amount" style="color: var(--green)">+ Q ${formatMoney(inc.amount)}</div>
@@ -288,8 +293,10 @@ function deleteIncome(id) {
 // ----------- PESTAÑA: GASTOS -----------
 function renderLogTab() {
     const catSelect = document.getElementById('logCat');
-    catSelect.innerHTML = '<option value="">-- Seleccionar Categoría --</option>';
-    schema.forEach(cat => { catSelect.innerHTML += `<option value="${cat.id}">${escapeHtml(cat.title)}</option>`; });
+    const selection = catSelect.value;
+    catSelect.innerHTML = '<option value="">Selecciona una categoría</option>' + schema.filter(cat => cat.type !== 'income')
+        .map(cat => `<option value="${cat.id}">${escapeHtml(cat.title)}</option>`).join('');
+    catSelect.value = Array.from(catSelect.options).some(option => option.value === selection) ? selection : '';
     updateLogItems();
     renderLogHistory();
 }
@@ -297,9 +304,13 @@ function renderLogTab() {
 function updateLogItems() {
     const catId = document.getElementById('logCat').value;
     const itemSelect = document.getElementById('logItem');
-    itemSelect.innerHTML = '<option value="">-- Seleccionar Ítem --</option>';
     const cat = schema.find(c => c.id === catId);
-    if(cat) { cat.items.forEach(i => { itemSelect.innerHTML += `<option value="${i.id}">${escapeHtml(i.label)}</option>`; }); }
+    const hasItems = Boolean(cat?.items.length);
+    const selection = itemSelect.value;
+    itemSelect.closest('.form-group').hidden = !hasItems;
+    itemSelect.innerHTML = '<option value="">Selecciona un ítem</option>' + (cat?.items ?? [])
+        .map(item => `<option value="${item.id}">${escapeHtml(item.label)}</option>`).join('');
+    itemSelect.value = Array.from(itemSelect.options).some(option => option.value === selection) ? selection : '';
 }
 
 function saveActualExpense() {
@@ -309,9 +320,9 @@ function saveActualExpense() {
     const itemId = document.getElementById('logItem').value;
     const date = document.getElementById('logDate').value;
 
-    if (!Number.isFinite(amount) || amount <= 0 || !catId || !itemId || !date) return alert("Completa el monto, la categoría, el ítem y la fecha.");
-
-    const cat = schema.find(c => c.id === catId);
+    const cat = schema.find(c => c.id === catId && c.type !== 'income');
+    if (!Number.isFinite(amount) || amount <= 0 || !cat || !validBudgetDate(date)) return alert("Completa el monto, la categoría y la fecha.");
+    if (cat.items.length && !cat.items.some(item => item.id === itemId)) return alert("Selecciona un ítem.");
     const newTx = { id: `tx_${crypto.randomUUID()}`, amount, desc: desc || 'Sin título', catId, itemId, date, color: budgetColor(cat.color) };
     recordMovement(allActuals, newTx);
     document.getElementById('logAmount').value = '';
@@ -337,7 +348,7 @@ function renderLogHistory() {
     actuals.forEach(tx => {
         const cat = schema.find(c => c.id === tx.catId);
         const item = cat ? cat.items.find(i => i.id === tx.itemId) : null;
-        const itemLabel = item ? item.label : 'Ítem Eliminado';
+        const itemLabel = item?.label ?? (tx.itemId ? 'Ítem eliminado' : cat?.title ?? 'Categoría eliminada');
         html += `
         <div class="log-item-card" style="border-left-color: var(--${budgetColor(tx.color)})">
             <div class="log-info">
@@ -366,8 +377,8 @@ function renderCompareTab() {
     const { limit: totalBudgeted, spent: totalActual, categories } = monthlySummary();
     let html = '';
 
-    schema.forEach(cat => {
-        const { limit: catBudget, spent: catActual } = categories.find(category => category.id === cat.id);
+    schema.filter(cat => cat.type !== 'income').forEach(cat => {
+        const { limit: catBudget, amount: catActual } = categories.find(category => category.id === cat.id);
         let itemsHtml = '';
         cat.items.forEach(item => {
             const iBudget = getBudgetVal(item.id);
@@ -404,53 +415,54 @@ function renderCompareTab() {
     bar.className = `compare-bar-fill ${totalActual > totalBudgeted ? 'bg-red' : 'bg-blue'}`;
 }
 
+function categoryLimit(category) {
+    return allValues[currentMonth]?.[category.id]
+        ?? category.items.reduce((total, item) => total + getBudgetVal(item.id), 0);
+}
+
 function monthlySummary() {
     const expenses = getActualsForMonth();
-    const categories = schema.map(category => ({
-        id: category.id,
-        title: category.title,
-        color: budgetColor(category.color),
-        limit: category.items.reduce((total, item) => total + getBudgetVal(item.id), 0),
-        spent: expenses.filter(entry => entry.catId === category.id).reduce((total, entry) => total + entry.amount, 0),
-    }));
-    const known = new Set(categories.map(category => category.id));
-    const other = expenses.filter(entry => !known.has(entry.catId));
-    if (other.length) categories.push({ title: 'Categorías eliminadas', limit: 0, spent: other.reduce((total, entry) => total + entry.amount, 0) });
+    const incomes = getIncomesForMonth();
+    const categories = schema.map(category => {
+        const isIncome = category.type === 'income';
+        return {
+            ...category,
+            limit: categoryLimit(category),
+            amount: (isIncome ? incomes : expenses).filter(entry => entry.catId === category.id)
+                .reduce((total, entry) => total + entry.amount, 0),
+        };
+    });
     return {
         categories,
-        income: getIncomesForMonth().reduce((total, entry) => total + entry.amount, 0),
+        income: incomes.reduce((total, entry) => total + entry.amount, 0),
         spent: expenses.reduce((total, entry) => total + entry.amount, 0),
-        limit: categories.reduce((total, category) => total + category.limit, 0),
+        limit: categories.filter(category => category.type !== 'income').reduce((total, category) => total + category.limit, 0),
     };
 }
 
 function updateGlobalHeader() {
     const { income, spent, limit, categories } = monthlySummary();
+    const available = Math.round((income - spent) * 100) / 100;
+    const [integer, decimals] = formatMoney(Math.abs(available)).split('.');
     const balance = document.getElementById('surplusDisplay');
-    balance.textContent = `Q ${formatMoney(income - spent)}`;
-    balance.classList.toggle('negative', income < spent);
-    document.getElementById('summaryIncome').textContent = `Q ${formatMoney(income)}`;
-    document.getElementById('summaryExpense').textContent = `Q ${formatMoney(spent)}`;
-    document.getElementById('summaryLimit').textContent = `Q ${formatMoney(limit)}`;
+    balance.innerHTML = `<span class="currency">${available < 0 ? '−Q' : 'Q'}</span><span>${integer}</span><span class="decimals">.${decimals}</span>`;
+    balance.setAttribute('aria-label', `Q ${formatMoney(available)} disponibles`);
+    balance.classList.toggle('negative', available < 0);
+    document.getElementById('summaryIncome').textContent = money(income);
+    document.getElementById('summaryExpense').textContent = money(spent);
+    document.getElementById('summaryLimit').textContent = money(limit);
     const percent = limit > 0 ? Math.round(spent / limit * 100) : null;
-    const gauge = document.getElementById('budgetGauge');
-    gauge.style.setProperty('--fill', `${Math.max(0, Math.min(100, percent ?? 0))}%`);
-    gauge.classList.toggle('over', percent > 100);
-    document.getElementById('budgetPercent').textContent = percent === null ? '–' : `${percent}%`;
-    document.getElementById('budgetGaugeLabel').textContent = percent === null ? 'Sin plan de gastos' : 'del plan utilizado';
-    const rows = categories.filter(category => category.limit || category.spent).map(category => {
-        const ratio = category.limit > 0 ? category.spent / category.limit : 1;
-        const tone = category.spent > category.limit ? 'over' : ratio >= 0.8 ? 'near' : 'normal';
-        const percentage = Math.max(0, Math.min(100, Math.round(ratio * 100)));
-        const label = category.limit <= 0 ? 'Sin presupuesto'
-            : category.spent > category.limit ? 'Excedido' : `${Math.round(ratio * 100)} % utilizado`;
-        return `<div class="category-summary-row ${tone}">
-            <div><strong><i class="dot bg-${budgetColor(category.color)}" aria-hidden="true"></i>${escapeHtml(category.title)}</strong><span>${label}</span></div>
-            <progress max="100" value="${percentage}" aria-label="${escapeHtml(category.title)}"></progress>
-            <small>Q ${formatMoney(category.spent)} de Q ${formatMoney(category.limit)}</small>
-        </div>`;
-    });
-    document.getElementById('categorySummary').innerHTML = rows.join('') || '<p>Los límites y gastos de este mes aparecerán aquí.</p>';
+    document.getElementById('budgetPercent').textContent = percent === null ? '—' : `${percent}%`;
+    document.getElementById('budgetGaugeLabel').textContent = percent === null ? 'Sin límite definido' : 'utilizado';
+    const progress = document.getElementById('homePlanProgress');
+    progress.value = Math.min(100, percent ?? 0);
+    progress.classList.toggle('over', percent > 100);
+    renderCategoryTiles(categories);
+    document.getElementById('recentMovements').innerHTML = movementList([
+        ...getActualsForMonth().map(entry => ({ ...entry, type: 'expense' })),
+        ...getIncomesForMonth().map(entry => ({ ...entry, type: 'income' })),
+    ], 5);
+    if (categoryDetail.open) renderCategoryDetail();
 }
 
 function csvCell(value) {
@@ -472,9 +484,12 @@ function downloadFile(blob, name) {
 function exportToCSV() {
     const rows = [['Categoría', 'Ítem', 'Tipo', 'Monto (Q)', 'Fecha', 'Descripción']];
     for (const entry of getIncomesForMonth()) {
-        rows.push(['Ingresos', 'Ingreso', 'Ingreso real', entry.amount, entry.date, entry.desc]);
+        rows.push([schema.find(category => category.id === entry.catId)?.title ?? 'Ingresos', 'Ingreso', 'Ingreso real', entry.amount, entry.date, entry.desc]);
     }
     for (const category of schema) {
+        if (Object.hasOwn(allValues[currentMonth] ?? {}, category.id)) {
+            rows.push([category.title, '', category.type === 'income' ? 'Meta de ingresos' : 'Límite de categoría', categoryLimit(category), '', '']);
+        }
         for (const item of category.items) {
             rows.push([category.title, item.label, 'Límite presupuestado', getBudgetVal(item.id), '', '']);
         }
@@ -482,7 +497,7 @@ function exportToCSV() {
     for (const entry of getActualsForMonth()) {
         const category = schema.find(item => item.id === entry.catId);
         const item = category?.items.find(item => item.id === entry.itemId);
-        rows.push([category?.title ?? 'Categoría eliminada', item?.label ?? 'Ítem eliminado', 'Gasto real', entry.amount, entry.date, entry.desc]);
+        rows.push([category?.title ?? 'Categoría eliminada', item?.label ?? (entry.itemId ? 'Ítem eliminado' : ''), 'Gasto real', entry.amount, entry.date, entry.desc]);
     }
     const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n');
     downloadFile(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }), `Presupuesto_${currentMonth}.csv`);
@@ -493,15 +508,6 @@ function exportToPDF() {
 }
 
 // ----------- EDICIÓN DE CATEGORÍAS E ÍTEMS -----------
-function addCategory() {
-    const title = prompt("Nombre de la nueva categoría:");
-    if (!title) return;
-    const color = budgetColor(prompt("Color (blue, green, yellow, red, purple, orange):", "purple"));
-    schema.push({ id: `cat_${crypto.randomUUID()}`, title, color, items: [] });
-    saveAll();
-    renderPlanTab();
-}
-
 function addItem(catId) {
     const label = prompt("Nombre del nuevo ítem de gasto:");
     if (!label) return;
@@ -509,17 +515,6 @@ function addItem(catId) {
     cat.items.push({ id: `item_${crypto.randomUUID()}`, label });
     saveAll();
     renderPlanTab();
-}
-
-function editCategory(id) {
-    const cat = schema.find(c => c.id === id);
-    if(!cat) return;
-    const newTitle = prompt("Editar nombre de la categoría:", cat.title);
-    if (newTitle && newTitle.trim() !== "") {
-        cat.title = newTitle.trim();
-        saveAll();
-        renderPlanTab();
-    }
 }
 
 function editItem(catId, itemId) {
@@ -533,10 +528,6 @@ function editItem(catId, itemId) {
         saveAll();
         renderPlanTab();
     }
-}
-
-function deleteCategory(id) {
-    if(confirm("¿Eliminar categoría completa?")) { schema = schema.filter(c => c.id !== id); saveAll(); renderPlanTab(); }
 }
 
 function deleteItem(catId, itemId) {
@@ -574,13 +565,231 @@ async function importBackup(event) {
     }
 }
 
+const categoryDetail = document.getElementById('categoryDetail');
+const categoryEditor = document.getElementById('categoryEditor');
+const categoryForm = document.getElementById('categoryForm');
+const detailSearch = document.getElementById('detailSearch');
+const detailPeriod = document.getElementById('detailPeriod');
+const categoryName = document.getElementById('categoryName');
+const categoryLimitInput = document.getElementById('categoryLimit');
+const categoryType = document.getElementById('categoryType');
+const chooseCategoryIcon = document.getElementById('chooseCategoryIcon');
+const categoryIcons = document.getElementById('categoryIcons');
+const colorLabels = ['Azul', 'Verde', 'Amarillo', 'Rojo', 'Morado', 'Naranja'];
+const monthLabel = new Intl.DateTimeFormat('es-GT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const movementDate = new Intl.DateTimeFormat('es-GT', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+let detailCategoryId;
+let editorCategoryId;
+let editorMonth;
+let editorIcon;
+
+function uiIcon(name) {
+    return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+}
+
+function money(amount) {
+    return `Q ${formatMoney(amount)}`;
+}
+
+function categoryBadge(category) {
+    return `<span class="category-icon tone-${budgetColor(category?.color)}" aria-hidden="true">${categoryIcon(category)}</span>`;
+}
+
+function renderCategoryTiles(categories) {
+    document.getElementById('categorySummary').innerHTML = categories.map(category => {
+        const percent = category.limit > 0 ? Math.round(category.amount / category.limit * 100) : null;
+        const progress = percent === null ? '' : `<progress max="100" value="${Math.min(100, percent)}" class="${percent > 100 && category.type !== 'income' ? 'over' : ''}" aria-label="${percent}% ${category.type === 'income' ? 'de la meta' : 'del presupuesto'}"></progress>`;
+        const type = category.type === 'income' ? 'Ingreso' : 'Gasto';
+        return `<button type="button" class="category-tile tone-${category.color}" data-action="viewCategory" data-id="${category.id}">
+            <span class="tile-top">${categoryBadge(category)}<span class="category-percent">${percent === null ? '' : `${percent}%`}</span></span>
+            <strong class="tile-title">${escapeHtml(category.title)}</strong>
+            <span class="tile-amount"><span class="visually-hidden">${type}, </span>${money(category.amount)}</span>
+            ${progress}
+        </button>`;
+    }).join('') || '<p class="empty-state">Agrega una categoría para organizar tus movimientos.</p>';
+}
+
+function movementList(movements, maxRows = movements.length) {
+    if (!movements.length) return '<p class="empty-state">No hay movimientos para mostrar.</p>';
+    return movements.slice().sort((first, second) => second.date.localeCompare(first.date))
+        .slice(0, maxRows).map(entry => {
+            const isIncome = entry.type === 'income';
+            const category = schema.find(cat => cat.id === entry.catId);
+            const badge = category ? categoryBadge(category)
+                : `<span class="category-icon tone-${isIncome ? 'green' : budgetColor(entry.color)}">${uiIcon(isIncome ? 'down' : 'wallet')}</span>`;
+            const label = category?.title ?? (isIncome ? 'Ingreso' : 'Categoría eliminada');
+            const date = movementDate.format(new Date(entry.date));
+            return `<div class="movement-row">
+                ${badge}<div class="movement-text"><strong>${escapeHtml(entry.desc || label)}</strong>
+                <small>${escapeHtml(label)} · ${escapeHtml(date)}</small></div>
+                <strong class="movement-amount ${isIncome ? 'positive' : ''}">${isIncome ? '+' : '−'}${money(entry.amount)}</strong>
+            </div>`;
+        }).join('');
+}
+
+function openCategoryDetail(id) {
+    if (!schema.some(cat => cat.id === id)) return;
+    detailCategoryId = id;
+    detailSearch.value = '';
+    detailPeriod.value = 'month';
+    renderCategoryDetail();
+    categoryDetail.showModal();
+}
+
+function renderCategoryDetail() {
+    const category = monthlySummary().categories.find(cat => cat.id === detailCategoryId);
+    if (!category) {
+        categoryDetail.close();
+        return;
+    }
+    const income = category.type === 'income';
+    const source = income ? allIncomes : allActuals;
+    const month = monthLabel.format(new Date(`${currentMonth}-01`));
+    detailPeriod.options[0].textContent = month;
+    const entries = detailPeriod.value === 'all' ? Object.values(source).flat() : source[currentMonth] ?? [];
+    const query = detailSearch.value.trim().toLocaleLowerCase('es-GT');
+    const movements = entries.filter(entry => {
+        if (entry.catId !== category.id) return false;
+        const item = category.items.find(candidate => candidate.id === entry.itemId);
+        return `${entry.desc} ${item?.label ?? ''}`.toLocaleLowerCase('es-GT').includes(query);
+    }).map(entry => ({ ...entry, type: category.type ?? 'expense' }));
+    document.getElementById('detailTitle').textContent = category.title;
+    const icon = document.getElementById('detailIcon');
+    icon.textContent = categoryIcon(category);
+    icon.className = `category-icon tone-${category.color}`;
+    document.getElementById('detailEdit').dataset.id = category.id;
+    const total = detailPeriod.value === 'all'
+        ? entries.filter(entry => entry.catId === category.id).reduce((sum, entry) => sum + entry.amount, 0)
+        : category.amount;
+    const percent = category.limit > 0 ? Math.round(total / category.limit * 100) : 0;
+    document.getElementById('detailMetrics').innerHTML = `
+        <div><span>${income ? 'Ingresos' : 'Gastos'} registrados</span><strong>${money(total)}</strong></div>
+        ${detailPeriod.value === 'month' ? `<div><span>${income ? 'Meta del mes' : 'Presupuesto del mes'}</span>
+            <strong>${category.limit ? money(category.limit) : '—'}</strong></div>
+        ${category.limit ? `<progress class="${!income && percent > 100 ? 'over' : ''}" max="100" value="${Math.min(100, percent)}" aria-label="${percent}% del límite"></progress>` : ''}` : ''}
+    `;
+    document.getElementById('detailMovements').innerHTML = movementList(movements);
+}
+
+function openCategoryEditor(id) {
+    const category = schema.find(cat => cat.id === id);
+    if (id && !category) return;
+    editorCategoryId = id;
+    editorMonth = currentMonth;
+    categoryForm.reset();
+    categoryName.value = category?.title ?? '';
+    categoryName.setCustomValidity('');
+    categoryLimitInput.value = category ? allValues[currentMonth]?.[category.id] ?? '' : '';
+    document.getElementById('editorTitle').textContent = category ? 'Editar categoría' : 'Nueva categoría';
+    categoryType.disabled = Boolean(category);
+    categoryType.querySelector(`[value="${category?.type ?? 'expense'}"]`).checked = true;
+    document.getElementById('limitHint').hidden = !category?.items.length;
+    const remove = document.getElementById('editorDelete');
+    remove.hidden = !category;
+    remove.dataset.id = category?.id ?? '';
+    categoryForm.querySelector(`[name="color"][value="${budgetColor(category?.color)}"]`).checked = true;
+    setEditorIcon(categoryIcon(category));
+    updateEditorType();
+    categoryEditor.showModal();
+}
+
+function setEditorIcon(icon) {
+    editorIcon = icon;
+    chooseCategoryIcon.textContent = icon;
+    categoryIcons.hidden = true;
+    chooseCategoryIcon.setAttribute('aria-expanded', 'false');
+}
+
+function updateEditorType() {
+    const income = categoryType.querySelector(':checked').value === 'income';
+    const month = monthLabel.format(new Date(`${editorMonth}-01`));
+    document.getElementById('categoryLimitLabel').textContent = `${income ? 'Meta' : 'Presupuesto'} · ${month}`;
+}
+
+function saveCategory(event) {
+    event.preventDefault();
+    const title = categoryName.value.trim();
+    if (!title) {
+        categoryName.setCustomValidity('Escribe un nombre para la categoría.');
+        categoryName.reportValidity();
+        return;
+    }
+    const color = categoryForm.querySelector('[name="color"]:checked').value;
+    let category = schema.find(cat => cat.id === editorCategoryId);
+    if (!category) {
+        category = { id: `cat_${crypto.randomUUID()}`, type: categoryType.querySelector(':checked').value, items: [] };
+        schema.push(category);
+    }
+    Object.assign(category, { title, color, icon: editorIcon });
+    const values = (allValues[editorMonth] ??= {});
+    if (categoryLimitInput.value === '') delete values[category.id];
+    else values[category.id] = Number(categoryLimitInput.value);
+    categoryEditor.close();
+    refreshBudgetViews();
+    const trigger = categoryDetail.open ? document.getElementById('detailEdit')
+        : document.querySelector(`.category-tile[data-id="${category.id}"]`);
+    if (trigger?.getClientRects().length) trigger.focus();
+}
+
+function deleteCategory(id) {
+    if (!schema.some(cat => cat.id === id) || !confirm('¿Eliminar esta categoría? Los movimientos registrados se conservarán.')) return;
+    closeCategorySheets();
+    schema = schema.filter(cat => cat.id !== id);
+    refreshBudgetViews();
+}
+
+function refreshBudgetViews() {
+    saveAll();
+    renderPlanTab();
+    renderIncomeHistory();
+    renderLogTab();
+    renderCompareTab();
+}
+
+function closeCategorySheets() {
+    if (categoryEditor.open) categoryEditor.close();
+    if (categoryDetail.open) categoryDetail.close();
+}
+
+document.getElementById('categoryColors').insertAdjacentHTML('beforeend', budgetColors.map((color, i) =>
+    `<label class="tone-${color}" title="${colorLabels[i]}"><input type="radio" name="color" value="${color}" aria-label="${colorLabels[i]}"><span></span></label>`
+).join(''));
+const iconNames = ['Compras', 'Tarjeta', 'Casa', 'Transporte', 'Comida', 'Trabajo', 'Estudios', 'Supermercado',
+    'Servicios', 'Viajes', 'Regalos', 'Juegos', 'Tecnología', 'Facturas', 'Salud', 'Dinero'];
+categoryIcons.innerHTML = budgetIcons.map((icon, i) =>
+    `<button type="button" data-icon="${icon}" aria-label="${iconNames[i]}" title="${iconNames[i]}">${icon}</button>`
+).join('');
+chooseCategoryIcon.addEventListener('click', () => {
+    categoryIcons.hidden = !categoryIcons.hidden;
+    chooseCategoryIcon.setAttribute('aria-expanded', String(!categoryIcons.hidden));
+});
+categoryIcons.addEventListener('click', event => {
+    const button = event.target.closest('button[data-icon]');
+    if (!button) return;
+    setEditorIcon(button.dataset.icon);
+    chooseCategoryIcon.focus();
+});
+categoryType.addEventListener('change', updateEditorType);
+categoryName.addEventListener('input', () => categoryName.setCustomValidity(''));
+categoryForm.addEventListener('submit', saveCategory);
+detailSearch.addEventListener('input', renderCategoryDetail);
+detailPeriod.addEventListener('change', renderCategoryDetail);
+
 const actions = {
-    openExpense, addCategory, exportBackup, saveActualIncome, saveActualExpense, exportToCSV, exportToPDF,
+    openExpense, exportBackup,
+    addCategory: () => openCategoryEditor(),
+    editCategory: id => openCategoryEditor(id),
+    viewCategory: openCategoryDetail,
+    closeCategoryDetail: () => categoryDetail.close(),
+    closeCategoryEditor: () => categoryEditor.close(),
+    showIncome: () => switchTab('income'),
+    showExpenses: () => switchTab('log'),
+    showCompare: () => switchTab('compare'), saveActualIncome, saveActualExpense, exportToCSV, exportToPDF,
     chooseBackup: () => document.getElementById('importFile').click(),
     currentMonth: useCurrentMonth,
     previousMonth: () => stepMonth(-1),
     nextMonth: () => stepMonth(1),
-    editCategory, deleteCategory, addItem, editItem, deleteItem, deleteIncome, deleteActual,
+    deleteCategory, addItem, editItem, deleteItem, deleteIncome, deleteActual,
 };
 
 document.getElementById('budgetApp').addEventListener('click', event => {
@@ -619,4 +828,10 @@ try {
 } catch {
     setBudget(emptyBudget());
     alert('No se pudieron leer los datos de este navegador. Puedes importar un respaldo desde Plan.');
+}
+
+if (!cloudConfigured) {
+    document.getElementById('budgetApp').hidden = false;
+    document.getElementById('budgetDock').hidden = false;
+    document.getElementById('budgetNav').hidden = false;
 }

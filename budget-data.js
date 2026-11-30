@@ -1,64 +1,99 @@
-const budgetColors = ['blue', 'green', 'yellow', 'red', 'purple', 'orange'];
 const budgetFields = ['schema', 'values', 'actuals', 'incomes'];
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
+const budgetColors = ['blue', 'green', 'yellow', 'red', 'purple', 'orange'];
+const budgetIcons = ['🛍️', '💳', '🏠', '🚙', '🍽️', '💼', '🎓', '🛒', '💡', '✈️', '🎁', '🎮', '📱', '🧾', '💊', '💸'];
+const defaultCategoryIcons = new Map([
+    ['cat_debt', '💳'], ['cat_fixed', '🏠'], ['cat_trans', '🚙'], ['cat_life', '🍽️'],
+]);
+const budgetColor = color => budgetColors.includes(color) ? color : 'purple';
+const categoryIcon = category => budgetIcons.includes(category?.icon)
+    ? category.icon : defaultCategoryIcons.get(category?.id) ?? '🛍️';
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+})[char]);
 
-function budgetObject(value) {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
+const isBudgetObject = value => value && typeof value === 'object' && !Array.isArray(value);
+const validBudgetId = value => typeof value === 'string' && /^[\w-]+$/.test(value)
+    && !Object.hasOwn(Object.prototype, value);
+function validBudgetDate(value) {
+    return typeof value === 'string' && /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)
+        && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 }
 
-function budgetId(value) {
-    return typeof value === 'string' && /^[\w-]{1,100}$/.test(value)
-        && !Object.hasOwn(Object.prototype, value) && value !== 'prototype';
+const textValue = value => typeof value === 'string' ? value : '';
+function numericBudgetValue(value) {
+    if (typeof value !== 'number' && typeof value !== 'string') return null;
+    const amount = Number(value);
+    return Number.isFinite(amount) && amount >= 0 ? amount : null;
 }
 
-function escapeHtml(value) {
-    return String(value).replace(/[&<>"']/g, char => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    })[char]);
-}
-
-function budgetColor(value) {
-    return budgetColors.includes(value) ? value : 'purple';
-}
-
-function parseBudget(raw, fallbackSchema) {
-    if (!budgetObject(raw) || !budgetFields.some(key => Object.hasOwn(raw, key))) {
-        throw new Error('El archivo no contiene un respaldo de presupuesto.');
+function parseBudget(raw, defaultSchema) {
+    if (!isBudgetObject(raw) || !budgetFields.some(key => Object.hasOwn(raw, key))) {
+        throw new Error('El archivo no contiene un presupuesto válido.');
     }
-    const [schema, values, actuals, incomes] = budgetFields.map(key => {
+    const fields = Object.fromEntries(budgetFields.map(key => {
         const value = raw[key];
-        return typeof value === 'string' ? JSON.parse(value) : value;
-    });
-    const data = {
-        schema: schema ?? structuredClone(fallbackSchema),
-        values: values ?? {},
-        actuals: actuals ?? {},
-        incomes: incomes ?? {},
-    };
-    const categoryIds = new Set();
-    const itemIds = new Set();
-    const validSchema = Array.isArray(data.schema) && data.schema.every(category => {
-        if (!budgetObject(category) || !budgetId(category.id) || categoryIds.has(category.id)
-            || typeof category.title !== 'string' || !Array.isArray(category.items)) return false;
-        categoryIds.add(category.id);
-        return category.items.every(item => {
-            if (!budgetObject(item) || !budgetId(item.id) || item.id === 'income' || itemIds.has(item.id)
-                || typeof item.label !== 'string') return false;
-            itemIds.add(item.id);
-            return true;
+        return [key, typeof value === 'string' ? JSON.parse(value) : value];
+    }));
+    const sourceSchema = fields.schema ?? defaultSchema;
+    if (!Array.isArray(sourceSchema)) throw new Error('El catálogo de categorías no es válido.');
+    const seenCategories = new Set();
+    const seenItems = new Set();
+    const schema = sourceSchema.map(category => {
+        if (!validBudgetId(category?.id) || seenCategories.has(category.id) || !Array.isArray(category.items)) {
+            throw new Error('El catálogo contiene una categoría inválida o duplicada.');
+        }
+        seenCategories.add(category.id);
+        const items = category.items.map(item => {
+            if (!validBudgetId(item?.id) || seenItems.has(item.id)) {
+                throw new Error('El catálogo contiene un ítem inválido o duplicado.');
+            }
+            seenItems.add(item.id);
+            return { id: item.id, label: textValue(item.label) || 'Ítem' };
         });
+        return {
+            id: category.id, title: textValue(category.title) || 'Categoría', color: budgetColor(category.color),
+            type: category.type === 'income' ? 'income' : 'expense', icon: categoryIcon(category), items,
+        };
     });
-    const validMonths = (months, validator) => budgetObject(months)
-        && Object.entries(months).every(([month, entries]) => monthPattern.test(month) && validator(entries));
-    const validValues = validMonths(data.values, entries => budgetObject(entries)
-        && Object.entries(entries).every(([id, amount]) => budgetId(id) && Number.isFinite(amount)));
-    const validEntries = (months, expenses) => validMonths(months, entries => Array.isArray(entries)
-        && new Set(entries.map(entry => entry?.id)).size === entries.length
-        && entries.every(entry => budgetObject(entry) && budgetId(entry.id) && Number.isFinite(entry.amount)
-            && typeof entry.desc === 'string' && typeof entry.date === 'string'
-            && (!expenses || (budgetId(entry.catId) && budgetId(entry.itemId)))));
-    if (!validSchema || !validValues || !validEntries(data.actuals, true) || !validEntries(data.incomes, false)) {
-        throw new Error('El respaldo contiene categorías o movimientos con un formato inválido.');
+
+    function readMonths(field, readMonth) {
+        if (fields[field] == null) return {};
+        if (!isBudgetObject(fields[field])) throw new Error('El historial por mes no es válido.');
+        const months = {};
+        for (const [month, entries] of Object.entries(fields[field])) {
+            if (!monthPattern.test(month)) throw new Error('El presupuesto contiene un mes inválido.');
+            months[month] = readMonth(entries);
+        }
+        return months;
     }
-    return data;
+
+    function readMovements(entries, isExpense) {
+        if (!Array.isArray(entries)) throw new Error('La lista de movimientos no es válida.');
+        return entries.map(entry => {
+            const amount = numericBudgetValue(entry?.amount);
+            const date = textValue(entry?.date);
+            if (!validBudgetId(entry?.id) || !amount || !validBudgetDate(date)) {
+                throw new Error('El historial contiene un movimiento inválido.');
+            }
+            const movement = { id: entry.id, amount, desc: textValue(entry.desc), date };
+            if (validBudgetId(entry.catId)) movement.catId = entry.catId;
+            if (isExpense) {
+                movement.itemId = validBudgetId(entry.itemId) ? entry.itemId : '';
+                movement.color = budgetColor(entry.color);
+            }
+            return movement;
+        });
+    }
+
+    return {
+        schema,
+        values: readMonths('values', entries => {
+            if (!isBudgetObject(entries)) throw new Error('El plan del mes no es válido.');
+            return Object.fromEntries(Object.entries(entries).filter(([id]) => validBudgetId(id))
+                .map(([id, value]) => [id, numericBudgetValue(value) ?? 0]));
+        }),
+        actuals: readMonths('actuals', entries => readMovements(entries, true)),
+        incomes: readMonths('incomes', entries => readMovements(entries, false)),
+    };
 }

@@ -25,7 +25,9 @@
     accountStatus.textContent = 'Conectando con Supabase…';
 
     function showBudget(visible) {
+        if (!visible) closeCategorySheets();
         app.hidden = !visible;
+        document.getElementById('budgetDock').hidden = !visible;
         nav.hidden = !visible;
         profileButton.hidden = !visible;
         accountPanel.hidden = visible;
