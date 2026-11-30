@@ -49,6 +49,10 @@ const defaultSchema = [
     { id: 'cat_life', title: 'Estilo de Vida', color: 'red', items: [ { id: 'work_food', label: 'Comida del Trabajo' }]}
 ];
 
+const newAccountSchema = [
+    { id: 'cat_example_food', title: 'Comida (ejemplo)', color: 'orange', type: 'expense', icon: '🍽️', items: [] },
+];
+
 let schema;
 let allValues;
 let allActuals;
@@ -56,8 +60,8 @@ let allIncomes;
 let budgetSession = 0;
 let localLoadFailed = false;
 
-function emptyBudget() {
-    return { schema: structuredClone(defaultSchema), values: {}, actuals: {}, incomes: {} };
+function emptyBudget(categories = defaultSchema) {
+    return { schema: structuredClone(categories), values: {}, actuals: {}, incomes: {} };
 }
 
 function setBudget(data) {
@@ -82,7 +86,7 @@ function monthDate() {
 
 // ----------- NAVEGACIÓN -----------
 const viewTitles = {
-    home: 'Resumen', plan: 'Plan del mes', income: 'Ingresos', log: 'Gastos', compare: 'Comparar',
+    home: 'Resumen', plan: 'Plan del mes', income: 'Ingresos', log: 'Gastos',
 };
 
 function switchTab(tabName, el = document.getElementById(`nav-${tabName}`)) {
@@ -114,7 +118,6 @@ function switchTab(tabName, el = document.getElementById(`nav-${tabName}`)) {
         document.getElementById('logDate').value = monthDate();
         renderLogTab();
     }
-    if(tabName === 'compare') renderCompareTab();
 
     updateGlobalHeader();
 }
@@ -128,7 +131,6 @@ function changeMonth() {
     renderPlanTab();
     renderIncomeHistory();
     renderLogTab();
-    renderCompareTab();
     updateGlobalHeader();
 }
 
@@ -216,7 +218,6 @@ function renderPlanTab() {
     });
     container.innerHTML = html;
 
-    document.getElementById('recoverBrowserCatalog').hidden = !hasBrowserCatalog();
     document.getElementById('incomeInput').value = getBudgetVal('income');
 
     document.getElementById('incomeInput').oninput = e => {
@@ -394,7 +395,7 @@ function deleteActual(txId) {
 }
 
 // ----------- COMPARACIÓN Y ENCABEZADO -----------
-function renderCompareTab() {
+function renderBudgetPrintReport() {
     const container = document.getElementById('compareContainer');
     const actuals = getActualsForMonth();
     const { limit: totalBudgeted, spent: totalActual, categories } = monthlySummary();
@@ -528,8 +529,14 @@ function exportToCSV() {
 }
 
 function exportToPDF() {
+    renderBudgetPrintReport();
+    document.getElementById('budgetPrintTitle').textContent =
+        `Resumen de gastos · ${monthLabel.format(new Date(`${currentMonth}-01`))}`;
+    document.body.classList.add('print-budget-report');
     window.print();
 }
+
+window.addEventListener('afterprint', () => document.body.classList.remove('print-budget-report'));
 
 // ----------- EDICIÓN DE CATEGORÍAS E ÍTEMS -----------
 function addItem(catId) {
@@ -596,26 +603,6 @@ async function importBackup(event, catalogOnly = false) {
         alert(`No se pudo importar el archivo. ${error.message}`);
     } finally {
         input.value = '';
-    }
-}
-
-function hasBrowserCatalog() {
-    if (!cloudConfigured) return false;
-    try {
-        const stored = localStorage.getItem('budget_schema');
-        return stored !== null && stored !== 'null';
-    } catch {
-        return false;
-    }
-}
-
-function recoverBrowserCatalog() {
-    if (!hasBrowserCatalog()) return;
-    try {
-        const { schema: catalog } = parseBudget({ schema: localStorage.getItem('budget_schema') }, defaultSchema);
-        recoverCatalog(catalog);
-    } catch (error) {
-        alert(`No se pudieron leer las categorías de este navegador. ${error.message}`);
     }
 }
 
@@ -836,7 +823,6 @@ function refreshBudgetViews() {
     renderPlanTab();
     renderIncomeHistory();
     renderLogTab();
-    renderCompareTab();
 }
 
 function closeCategorySheets() {
@@ -870,7 +856,7 @@ detailPeriod.addEventListener('change', renderCategoryDetail);
 detailSubcategory.addEventListener('change', renderCategoryDetail);
 
 const actions = {
-    openExpense, expenseFromCategory, exportBackup, recoverBrowserCatalog,
+    openExpense, expenseFromCategory, exportBackup,
     openWalletSetup: () => window.openBudgetWalletSetup?.(),
     reviewWalletExpense: id => window.openBudgetWalletReview?.(id),
     addCategory: () => openCategoryEditor(),
@@ -880,7 +866,7 @@ const actions = {
     closeCategoryEditor: () => categoryEditor.close(),
     showIncome: () => switchTab('income'),
     showExpenses: () => switchTab('log'),
-    showCompare: () => switchTab('compare'), saveActualIncome, saveActualExpense, exportToCSV, exportToPDF,
+    showPlan: () => switchTab('plan'), saveActualIncome, saveActualExpense, exportToCSV, exportToPDF,
     chooseBackup: () => document.getElementById('importFile').click(),
     chooseCatalog: () => document.getElementById('catalogFile').click(),
     currentMonth: useCurrentMonth,

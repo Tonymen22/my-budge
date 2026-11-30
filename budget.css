@@ -190,8 +190,8 @@ progress.over { color: var(--red); }
 .icon-btn .icon { width: 16px; height: 16px; }
 .slider { min-width: 35px; width: 100%; accent-color: var(--accent); }
 .form-group { margin-bottom: 14px; }
-.form-group label, #loginForm label { display: block; margin-bottom: 6px; color: var(--text-muted); font-weight: 640; font-size: .91rem; }
-.form-group select, .form-group input, #loginForm input, .input-prefix, .detail-filters select { width: 100%; min-height: 46px; border: 1px solid var(--border); border-radius: 14px; background: var(--input-bg); color: var(--text); padding: 0 12px; }
+.form-group label, #loginForm label, #signupForm label { display: block; margin-bottom: 6px; color: var(--text-muted); font-weight: 640; font-size: .91rem; }
+.form-group select, .form-group input, #loginForm input, #signupForm input, .input-prefix, .detail-filters select { width: 100%; min-height: 46px; border: 1px solid var(--border); border-radius: 14px; background: var(--input-bg); color: var(--text); padding: 0 12px; }
 input[type="date"] { min-width: 0; }
 .input-prefix { display: flex; align-items: center; gap: 5px; color: var(--text-muted); }
 .input-prefix input { min-width: 0; width: 100%; min-height: 44px; border: 0; padding: 0; text-align: right; background: transparent; color: var(--text); }
@@ -217,7 +217,7 @@ input[type="date"] { min-width: 0; }
 .account-panel { max-width: 410px; margin: 25px auto; }
 .account-panel h1, #profileTitle { margin-bottom: 15px; }
 #accountStatus { margin-bottom: 11px; }
-#loginForm input { margin-bottom: 12px; }
+#loginForm input, #signupForm input { margin-bottom: 12px; }
 .profile-heading { display: flex; align-items: center; gap: 13px; }
 .profile-heading .avatar { width: 57px; height: 57px; }
 .profile-card dl div { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--border); padding: 9px 0; }
@@ -346,3 +346,34 @@ input[type="date"] { min-width: 0; }
 .wallet-remember input { min-width: 19px; min-height: 19px; accent-color: var(--accent); }
 #walletReviewFeedback:empty { display: none; }
 @media print { .wallet-review-notice { display: none; } }
+
+
+.account-switch { width: 100%; margin-top: 10px; }
+.print-report { display: none; }
+.balance-cardholder { max-width: 75%; overflow-wrap: anywhere; }
+@media print {
+    .print-budget-report #budgetApp > :not(.print-report) { display: none !important; }
+    .print-budget-report #budgetApp > .print-report { display: block; }
+    .print-budget-report .print-report h1 { margin-bottom: 20px; }
+}
+
+.balance-card[data-theme="platinum"] { background: linear-gradient(128deg, #252b33, #424d59 62%, #697681); }
+.balance-card[data-theme="gold"] { background: linear-gradient(128deg, #3c270c, #684715 62%, #8a651e); }
+.balance-card[data-theme="signature"] { background: linear-gradient(128deg, #111b36, #203862 65%, #354e76); }
+.balance-card[data-theme="emerald"] { background: linear-gradient(128deg, #102a24, #154a3b 65%, #256454); }
+.balance-brand[data-network="mastercard"] { display: grid; justify-items: center; gap: 4px; font-size: .72rem; font-style: normal; letter-spacing: 0; }
+.balance-brand[data-network="mastercard"]::before {
+    content: ""; width: 43px; height: 27px;
+    background: radial-gradient(circle at 35% 50%, #eb001b 43%, transparent 46%),
+        radial-gradient(circle at 65% 50%, #f79e1b 43%, transparent 46%);
+    background-blend-mode: screen;
+}
+.card-profile-form { display: grid; gap: 7px; margin: 18px 0; }
+.card-profile-form h2 { margin-bottom: 8px; }
+.card-profile-form input, .card-profile-form select {
+    width: 100%; min-height: 44px; border: 1px solid var(--border); border-radius: 12px;
+    padding: 0 10px; background: var(--card); color: var(--text);
+}
+.card-profile-form button { justify-self: start; }
+#cardProfileStatus { font-size: .9rem; color: var(--text-muted); }
+#cardProfileStatus:empty { display: none; }

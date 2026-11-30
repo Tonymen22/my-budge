@@ -45,6 +45,17 @@
                 <input id="password" name="password" type="password" autocomplete="current-password" required>
                 <button class="primary-btn" disabled>Iniciar sesión</button>
             </form>
+            <button id="openSignup" type="button" class="secondary-btn account-switch" hidden>Crear cuenta</button>
+            <form id="signupForm" hidden>
+                <label for="signupName">Nombre</label>
+                <input id="signupName" name="displayName" type="text" autocomplete="name" maxlength="80" required>
+                <label for="signupEmail">Correo electrónico</label>
+                <input id="signupEmail" name="email" type="email" autocomplete="username" required>
+                <label for="signupPassword">Contraseña</label>
+                <input id="signupPassword" name="password" type="password" autocomplete="new-password" minlength="8" required>
+                <button type="submit" class="primary-btn">Crear mi cuenta</button>
+                <button id="backToLogin" type="button" class="secondary-btn account-switch">Volver a iniciar sesión</button>
+            </form>
             <button id="retryAccount" class="secondary-btn" hidden>Reintentar</button>
         </section>
         <main id="budgetApp" hidden>
@@ -54,7 +65,6 @@
             <button id="nav-plan" class="nav-item" type="button" data-tab="plan"><svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg><span>Plan</span></button>
             <button id="nav-income" class="nav-item" type="button" data-tab="income"><svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg><span>Ingresos</span></button>
             <button id="nav-log" class="nav-item" type="button" data-tab="log"><svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg><span>Gastos</span><span id="walletReviewBadge" aria-hidden="true" hidden></span></button>
-            <button id="nav-compare" class="nav-item" type="button" data-tab="compare"><svg class="icon" aria-hidden="true"><use href="#i-chart"></use></svg><span>Comparar</span></button>
         </nav>
         <button class="quick-expense" type="button" data-action="openExpense" aria-label="Registrar gasto" title="Registrar gasto"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
         </div>
@@ -82,7 +92,7 @@
         </header>
         <section id="view-home" class="view active" aria-label="Resumen mensual">
 
-            <div class="balance-card">
+            <div id="balanceCard" class="balance-card">
                 <div class="balance-copy">
                     <span>Disponible del mes</span>
                     <strong id="surplusDisplay" class="surplus">Q 0.00</strong>
@@ -96,8 +106,8 @@
                     </div>
                 </div>
                 <div class="balance-card-footer">
-                    <span class="balance-cardholder">Luis Menéndez</span>
-                    <span class="balance-brand">VISA</span>
+                    <span id="balanceCardholder" class="balance-cardholder">Mi presupuesto</span>
+                    <span id="balanceBrand" class="balance-brand">VISA</span>
                 </div>
             </div>
             <button id="walletHomeButton" class="wallet-entry" data-action="openWalletSetup" type="button" hidden>
@@ -115,7 +125,7 @@
                     <div id="recentMovements" class="activity-list"></div>
                 </section>
                 <section class="plan-preview">
-                    <div class="heading-row"><h2>Plan de gastos</h2><button type="button" class="round-button" data-action="showCompare" aria-label="Comparar plan y gastos" title="Comparar plan y gastos"><svg class="icon" aria-hidden="true"><use href="#i-right"></use></svg></button></div>
+                    <div class="heading-row"><h2>Plan de gastos</h2><button type="button" class="round-button" data-action="showPlan" aria-label="Abrir plan de gastos" title="Abrir plan de gastos"><svg class="icon" aria-hidden="true"><use href="#i-right"></use></svg></button></div>
                     <div class="plan-metrics"><strong id="budgetPercent"></strong><span id="budgetGaugeLabel"></span></div>
                     <progress id="homePlanProgress" max="100" value="0" aria-label="Consumo del plan"></progress>
                     <div class="plan-total"><span>Presupuesto</span><strong id="summaryLimit">Q 0.00</strong></div>
@@ -141,7 +151,10 @@
 </div>
             <div class="catalog-recovery">
                 <button class="secondary-btn" type="button" data-action="chooseCatalog">Recuperar categorías desde respaldo</button>
-                <button id="recoverBrowserCatalog" class="secondary-btn" type="button" data-action="recoverBrowserCatalog" hidden>Recuperar categorías de este navegador</button>
+            </div>
+            <div class="export-btn-container">
+                <button class="export-btn" data-action="exportToCSV">📄 Excel (CSV)</button>
+                <button class="export-btn" data-action="exportToPDF">🖨️ PDF</button>
             </div>
         </section>
 
@@ -202,8 +215,8 @@
             <div id="logHistoryContainer" class="log-list"></div>
         </div>
 
-        <!-- VISTA 4: COMPARAR -->
-        <div id="view-compare" class="view">
+        <section id="budgetPrintReport" class="print-report" aria-label="Informe mensual">
+            <h1 id="budgetPrintTitle"></h1>
             <div class="section">
                 <div class="section-header">Resumen de Gastos Mensuales</div>
                 <div class="compare-row" style="margin-bottom: 0;">
@@ -217,13 +230,7 @@
                 </div>
             </div>
             <div id="compareContainer"></div>
-            
-            <!-- Botones de Exportación -->
-            <div class="export-btn-container">
-                <button class="export-btn" data-action="exportToCSV">📄 Excel (CSV)</button>
-                <button class="export-btn" data-action="exportToPDF">🖨️ PDF</button>
-            </div>
-        </div>
+        </section>
         <section id="view-profile" class="view" aria-labelledby="profileTitle">
             <h1 id="profileTitle" tabindex="-1">Mi perfil</h1>
             <div class="section profile-card">
@@ -237,8 +244,28 @@
                     <div><dt>Cuenta creada</dt><dd id="profileCreated"></dd></div>
                     <div><dt>Último inicio de sesión</dt><dd id="profileLastSignIn"></dd></div>
                 </dl>
+                <form id="cardProfileForm" class="card-profile-form">
+                    <h2>Tarjeta de inicio</h2>
+                    <label for="cardDisplayName">Nombre visible</label>
+                    <input id="cardDisplayName" name="displayName" type="text" autocomplete="name" maxlength="80" required>
+                    <label for="cardTheme">Color de la tarjeta</label>
+                    <select id="cardTheme" name="theme">
+                        <option value="black">Black · Negro</option>
+                        <option value="platinum">Platinum · Plata</option>
+                        <option value="gold">Gold · Dorado</option>
+                        <option value="signature">Signature · Azul noche</option>
+                        <option value="emerald">Esmeralda · Verde</option>
+                    </select>
+                    <label for="cardNetwork">Marca de la tarjeta</label>
+                    <select id="cardNetwork" name="network">
+                        <option value="visa">Visa</option>
+                        <option value="mastercard">Mastercard</option>
+                    </select>
+                    <button type="submit" class="secondary-btn">Guardar tarjeta</button>
+                    <p id="cardProfileStatus" role="status"></p>
+                </form>
                 <button class="secondary-btn" type="button" data-action="openWalletSetup">Configurar Apple Pay</button>
-                <button id="signOut" type="button" class="secondary-btn">Cerrar sesión</button>
+                <button id="signOut" type="button" class="secondary-btn">Cambiar o cerrar sesión</button>
                 <p id="profileStatus" role="status" hidden></p>
             </div>
         </section>
@@ -341,10 +368,19 @@
                 <li>
                     <h3>Instala y activa el atajo</h3>
                     <div class="wallet-actions">
-                        <a id="walletInstall" class="secondary-btn" hidden>Agregar atajo</a>
+                        <a id="walletInstall" class="secondary-btn" rel="noopener noreferrer" hidden>Agregar atajo</a>
+                        <button id="walletShareTemplate" type="button" class="secondary-btn" hidden>Compartir plantilla</button>
                         <a href="shortcuts://" class="secondary-btn">Abrir Atajos</a>
                     </div>
                     <p>En Atajos, ve a <strong>Automatización → Transacción</strong>. Elige tu tarjeta, selecciona <strong>Ejecutar inmediatamente</strong> y usa el atajo <strong>Mi Presupuesto · Apple Pay</strong>. Pasa la entrada de la automatización al atajo.</p>
+                    <details id="walletTemplateOptions">
+                        <summary>Usar un enlace de iCloud</summary>
+                        <p>Pega el enlace de una plantilla de Atajos preparada sin códigos de conexión personales. Cada persona genera su propio código en su cuenta.</p>
+                        <label class="wallet-field" for="walletTemplateUrl">Enlace de la plantilla
+                            <input type="url" id="walletTemplateUrl" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://www.icloud.com/shortcuts/…">
+                        </label>
+                        <button type="button" id="walletUseTemplate" class="secondary-btn">Usar este enlace</button>
+                    </details>
                     <details open id="walletManual">
                         <summary>Configurar el atajo manualmente</summary>
                         <p>Crea un atajo llamado <strong>Mi Presupuesto · Apple Pay</strong>. Agrega <strong>Obtener contenido de URL</strong>, con método <strong>POST</strong>, cuerpo <strong>JSON</strong> y el encabezado <code>apikey</code>.</p>

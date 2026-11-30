@@ -4,6 +4,11 @@
 
     const accountPanel = document.getElementById('accountPanel');
     const login = document.getElementById('loginForm');
+    const signup = document.getElementById('signupForm');
+    const openSignup = document.getElementById('openSignup');
+    const backToLogin = document.getElementById('backToLogin');
+    const loginSubmit = login.querySelector('[type="submit"], button');
+    const signupSubmit = signup.querySelector('[type="submit"]');
     const signOut = document.getElementById('signOut');
     const retryAccount = document.getElementById('retryAccount');
     const retry = document.getElementById('syncRetry');
@@ -20,6 +25,21 @@
     let sessionToVerify;
     let verification = 0;
 
+    const appUrl = new URL(location.pathname, location.origin).href;
+
+    function showAuthForm(mode) {
+        login.hidden = mode !== 'login';
+        openSignup.hidden = login.hidden;
+        signup.hidden = mode !== 'signup';
+    }
+
+    function setAuthBusy(busy) {
+        loginSubmit.disabled = busy;
+        signupSubmit.disabled = busy;
+        openSignup.disabled = busy;
+        backToLogin.disabled = busy;
+    }
+
     accountPanel.hidden = false;
     showBudget(false);
     accountStatus.textContent = 'Conectando con Supabase…';
@@ -31,7 +51,7 @@
         nav.hidden = !visible;
         profileButton.hidden = !visible;
         accountPanel.hidden = visible;
-        document.dispatchEvent(new CustomEvent('budget-wallet-session', { detail: visible }));
+        document.dispatchEvent(new CustomEvent('budget-wallet-session', { detail: visible ? account?.id : null }));
     }
 
     function showStatus(message, { canRetry = false, conflict = false } = {}) {
@@ -66,13 +86,23 @@
         showBudget(false);
         showStatus('Cargando tu presupuesto…');
         try {
-            const { data, error } = await client.from('budget_workspaces')
-                .select('version, payload').eq('user_id', state.id).maybeSingle();
+            const table = client.from('budget_workspaces');
+            const read = () => table.select('version, payload').eq('user_id', state.id).maybeSingle();
+            let { data, error } = await read();
             if (account !== state) return;
             if (error) throw error;
-            const remote = data ? parseBudget(data.payload, defaultSchema) : emptyBudget();
-            const revision = data?.version ?? null;
             const draft = discardDraft ? null : JSON.parse(sessionStorage.getItem(state.key) || 'null');
+            if (!data && !draft) {
+                const initial = { user_id: state.id, version: crypto.randomUUID(), payload: emptyBudget(newAccountSchema) };
+                ({ data, error } = await table.insert(initial).select('version, payload').single());
+                if (account !== state) return;
+                // Another tab or a payment can create the workspace between the read and insert.
+                if (error?.code === '23505') ({ data, error } = await read());
+                if (account !== state) return;
+                if (error || !data) throw error || new Error('Presupuesto inicial no disponible');
+            }
+            const remote = data ? parseBudget(data.payload, defaultSchema) : emptyBudget(newAccountSchema);
+            const revision = data?.version ?? null;
             state.pending = draft ? parseBudget(draft.pending, defaultSchema) : null;
             state.attempt = draft?.attempt ?? null;
             state.conflict = Boolean(draft && draft.revision !== revision && state.attempt?.version !== revision);
@@ -92,7 +122,7 @@
             } else if (state.pending) {
                 sync(state);
             } else {
-                showStatus(data ? 'Presupuesto sincronizado' : 'Cuenta lista. Puedes importar un respaldo en Plan.');
+                showStatus('Presupuesto sincronizado');
             }
         } catch {
             if (account !== state) return;
@@ -216,11 +246,61 @@
         }
     };
 
+    const cardForm = document.getElementById('cardProfileForm');
+    const cardStatus = document.getElementById('cardProfileStatus');
+    const cardThemes = ['black', 'platinum', 'gold', 'signature', 'emerald'];
+    const cardNetworks = ['visa', 'mastercard'];
+
+    function showCard(name, metadata = {}) {
+        const theme = cardThemes.includes(metadata.card_theme) ? metadata.card_theme : 'black';
+        const network = cardNetworks.includes(metadata.card_network) ? metadata.card_network : 'visa';
+        const card = document.getElementById('balanceCard');
+        const brand = document.getElementById('balanceBrand');
+        card.dataset.theme = theme;
+        brand.dataset.network = network;
+        brand.textContent = network === 'mastercard' ? 'Mastercard' : 'VISA';
+        document.getElementById('balanceCardholder').textContent = name || 'Mi presupuesto';
+        cardForm.elements.displayName.value = name;
+        cardForm.elements.theme.value = theme;
+        cardForm.elements.network.value = network;
+    }
+
+    cardForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        const state = account;
+        if (!state?.ready) return;
+        const button = cardForm.querySelector('[type="submit"]');
+        const name = cardForm.elements.displayName.value.trim();
+        const theme = cardForm.elements.theme.value;
+        const network = cardForm.elements.network.value;
+        if (!name || !cardThemes.includes(theme) || !cardNetworks.includes(network)) {
+            cardStatus.textContent = 'Escribe un nombre y selecciona el color y la marca.';
+            return;
+        }
+
+        button.disabled = true;
+        cardStatus.textContent = 'Guardando…';
+        try {
+            const { data, error } = await client.auth.updateUser({
+                data: { display_name: name, card_theme: theme, card_network: network },
+            });
+            if (account !== state) return;
+            if (error || data.user?.id !== state.id) throw error || new Error('Perfil no disponible');
+            showProfile(data.user);
+            cardStatus.textContent = 'Tarjeta actualizada.';
+        } catch {
+            if (account === state) cardStatus.textContent = 'No se pudo guardar. Intenta de nuevo.';
+        } finally {
+            if (account === state) button.disabled = false;
+        }
+    });
+
     function showProfile(user) {
         const email = user.email || 'Sin correo registrado';
         const metadata = user.user_metadata || {};
         const name = [metadata.display_name, metadata.full_name, metadata.name]
             .find(value => typeof value === 'string' && value.trim())?.trim() || '';
+        showCard(name, metadata);
         const initials = (name || user.email || 'U').split(/\s+/).slice(0, 2)
             .map(part => [...part][0]).join('').toLocaleUpperCase('es-GT');
         const formatDate = value => value && Number.isFinite(Date.parse(value))
@@ -246,18 +326,29 @@
         budgetSession++;
         if (account) clearTimeout(account.timer);
         profileStatus.hidden = true;
+        cardStatus.textContent = '';
+        cardForm.querySelector('[type="submit"]').disabled = false;
         account = user ? {
             id: user.id, key: `budget-draft:${config.url}:${user.id}`,
             ready: false, revision: null, pending: null, attempt: null,
         } : null;
         showBudget(false);
-        for (const id of ['incomeLogAmount', 'incomeLogDesc', 'logAmount', 'logDesc']) {
+        if (!user) {
+            showCard('');
+            for (const id of ['accountAvatar', 'accountName', 'profileAvatar', 'profileName', 'profileEmail',
+                'profileVerified', 'profileCreated', 'profileLastSignIn']) {
+                document.getElementById(id).textContent = '';
+            }
+        }
+        for (const id of ['incomeLogAmount', 'incomeLogDesc', 'incomeLogCat', 'logAmount', 'logDesc', 'logCat', 'logItem']) {
             document.getElementById(id).value = '';
         }
-        setBudget(emptyBudget());
+        document.body.classList.remove('print-budget-report');
+        document.getElementById('compareContainer').replaceChildren();
+        setBudget(emptyBudget(newAccountSchema));
         useCurrentMonth();
         switchTab('home');
-        login.hidden = Boolean(user);
+        showAuthForm(user ? null : 'login');
         signOut.hidden = !user;
         signOut.disabled = Boolean(user);
         if (account) await loadAccount(account);
@@ -276,7 +367,7 @@
         sessionToVerify = session;
         if (session.user?.id !== account?.id) {
             if (account) await selectAccount(null);
-            login.hidden = true;
+            showAuthForm(null);
             showStatus('Verificando tu sesión…');
         }
         try {
@@ -298,10 +389,25 @@
         }
     }
 
+    openSignup.addEventListener('click', () => {
+        signup.elements.email.value = login.elements.email.value;
+        login.elements.password.value = '';
+        showAuthForm('signup');
+        showStatus('Crea un presupuesto independiente con tu correo.');
+        signup.elements.displayName.focus();
+    });
+
+    backToLogin.addEventListener('click', () => {
+        login.elements.email.value = signup.elements.email.value;
+        signup.reset();
+        showAuthForm('login');
+        showStatus('Inicia sesión para acceder a tu presupuesto.');
+        login.elements.email.focus();
+    });
+
     login.addEventListener('submit', async event => {
         event.preventDefault();
-        const button = login.querySelector('button');
-        button.disabled = true;
+        setAuthBusy(true);
         showStatus('Iniciando sesión…');
         try {
             const { error } = await client.auth.signInWithPassword({
@@ -309,10 +415,50 @@
             });
             if (error) throw error;
             login.reset();
-        } catch {
-            showStatus('No se pudo iniciar sesión. Verifica tus credenciales y tu conexión.');
+        } catch (error) {
+            showStatus(error?.code === 'email_not_confirmed'
+                ? 'Confirma tu correo con el enlace que recibiste y vuelve a iniciar sesión.'
+                : 'No se pudo iniciar sesión. Verifica tus credenciales y tu conexión.');
         } finally {
-            button.disabled = false;
+            setAuthBusy(false);
+        }
+    });
+
+    signup.addEventListener('submit', async event => {
+        event.preventDefault();
+        const displayName = signup.elements.displayName.value.trim();
+        const email = signup.elements.email.value.trim();
+        if (!displayName) {
+            showStatus('Escribe el nombre que quieres mostrar en tu presupuesto.');
+            signup.elements.displayName.focus();
+            return;
+        }
+        setAuthBusy(true);
+        showStatus('Creando tu cuenta…');
+        try {
+            const { data, error } = await client.auth.signUp({
+                email, password: signup.elements.password.value,
+                options: { data: { display_name: displayName }, emailRedirectTo: appUrl },
+            });
+            if (error) throw error;
+            signup.reset();
+            if (!data.session) {
+                login.elements.email.value = email;
+                showAuthForm('login');
+                showStatus('Revisa tu correo para confirmar la cuenta. Si ya estaba creada, puedes iniciar sesión.');
+            }
+        } catch (error) {
+            const messages = {
+                signup_disabled: 'El registro está deshabilitado en Supabase.',
+                email_address_not_authorized: 'El envío de correos de Supabase aún no está habilitado para esta dirección.',
+                over_email_send_rate_limit: 'Se alcanzó el límite de correos. Intenta más tarde.',
+                weak_password: 'Elige una contraseña más fuerte.',
+                user_already_exists: 'Si ya tienes una cuenta, vuelve a Iniciar sesión.',
+            };
+            signup.elements.password.value = '';
+            showStatus(messages[error?.code] ?? 'No se pudo crear la cuenta. Intenta de nuevo.');
+        } finally {
+            setAuthBusy(false);
         }
     });
 
@@ -321,7 +467,7 @@
             profileStatus.hidden = false;
             profileStatus.textContent = account.conflict
                 ? 'Resuelve los cambios pendientes antes de cerrar sesión.'
-                : 'Espera a que se sincronicen los cambios y vuelve a pulsar Cerrar sesión.';
+                : 'Espera a que se sincronicen los cambios y vuelve a pulsar Cambiar o cerrar sesión.';
             if (!account.conflict) sync(account);
             return;
         }
@@ -367,7 +513,7 @@
                 throw new Error('Configuración inválida');
             }
             client = window.supabase.createClient(config.url, config.publishableKey);
-            login.querySelector('button').disabled = false;
+            setAuthBusy(false);
             client.auth.onAuthStateChange((event, session) => {
                 setTimeout(() => verifySession(session, event), 0);
             });

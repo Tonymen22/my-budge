@@ -134,16 +134,69 @@
         }
     });
 
-    byId('walletEndpoint').value = endpoint;
-    if (/^https:\/\/www\.icloud\.com\/shortcuts\/[a-f0-9]{32}\/?$/i.test(config.walletShortcutICloudLink ?? '')) {
+    const templateInput = byId('walletTemplateUrl');
+    const templatePattern = /^https:\/\/www\.icloud\.com\/shortcuts\/[a-f0-9]{32}\/?$/i;
+    const defaultTemplate = config.walletShortcutICloudLink ?? '';
+    let templateStorageKey = '';
+    let templateUrl = '';
+
+    function applyTemplate(value) {
+        templateUrl = templatePattern.test(value) ? value : '';
         const install = byId('walletInstall');
-        install.href = config.walletShortcutICloudLink;
-        install.hidden = false;
-        byId('walletManual').open = false;
         const run = byId('walletRunTest');
+        templateInput.value = templateUrl;
+        install.hidden = !templateUrl;
+        byId('walletShareTemplate').hidden = !templateUrl;
+        byId('walletManual').open = !templateUrl;
+        run.hidden = !templateUrl || templateUrl !== defaultTemplate;
+        if (templateUrl) install.href = templateUrl;
+        else install.removeAttribute('href');
         run.href = `shortcuts://run-shortcut?name=${encodeURIComponent(shortcutName)}&input=text&text=test`;
-        run.hidden = false;
     }
+
+    function loadTemplate(accountId) {
+        templateStorageKey = accountId ? `budget-wallet-template:${config.url}:${accountId}` : '';
+        let stored = null;
+        try {
+            if (templateStorageKey) stored = localStorage.getItem(templateStorageKey);
+        } catch {
+            // The default template remains usable when site storage is unavailable.
+        }
+        applyTemplate(accountId ? stored || defaultTemplate : '');
+        byId('walletTemplateOptions').open = false;
+    }
+
+    byId('walletEndpoint').value = endpoint;
+    byId('walletUseTemplate').addEventListener('click', () => {
+        const value = templateInput.value.trim();
+        if (!templatePattern.test(value)) {
+            showFeedback('Pega un enlace de iCloud de Atajos que empiece con https://www.icloud.com/shortcuts/.');
+            templateInput.focus();
+            return;
+        }
+        applyTemplate(value);
+        try {
+            if (templateStorageKey) localStorage.setItem(templateStorageKey, templateUrl);
+            showFeedback('Plantilla lista. Puedes agregarla o compartirla.');
+        } catch {
+            showFeedback('Plantilla lista durante esta sesión.');
+        }
+    });
+    byId('walletShareTemplate').addEventListener('click', async () => {
+        if (!templateUrl) return;
+        const link = templateUrl;
+        const appUrl = new URL(location.pathname, location.origin).href;
+        const text = `Crea tu cuenta en Mi Presupuesto (${appUrl}). Abre Apple Pay, genera tu propio código e importa esta plantilla de Atajos.`;
+        if (typeof navigator.share === 'function') {
+            try {
+                await navigator.share({ title: 'Plantilla de Apple Pay · Mi Presupuesto', text, url: link });
+                return;
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+            }
+        }
+        await copy(`${text}\n${link}`, templateInput);
+    });
 
     function showFeedback(message) {
         feedback.textContent = message;
@@ -250,6 +303,7 @@
     byId('walletRefresh').addEventListener('click', () => request('status', true));
     document.addEventListener('budget-wallet-session', event => {
         home.hidden = !event.detail;
+        loadTemplate(event.detail);
         renderWalletNotice();
         if (event.detail) {
             request();
@@ -258,6 +312,11 @@
             pending = false;
             connection = undefined;
             refreshedPayment = undefined;
+            reviewExpenses = [];
+            expenseSelect.replaceChildren();
+            categorySelect.replaceChildren();
+            itemSelect.replaceChildren();
+            reviewFeedback.textContent = '';
             if (review.open) review.close();
             if (dialog.open) dialog.close();
             revealToken();
