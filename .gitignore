@@ -1,0 +1,5 @@
+# Dependencies
+node_modules/
+
+# Note: All source and build files (analytics-init.js, build-analytics.js, vercel-analytics.js)
+# are intentionally tracked in the repository for transparency and reproducibility

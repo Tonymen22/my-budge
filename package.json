@@ -1,0 +1,24 @@
+{
+  "name": "personal-budget",
+  "version": "1.0.0",
+  "description": "Aplicación web instalable para planificar gastos mensuales",
+  "type": "module",
+  "scripts": {
+    "dev": "python -m http.server 8000",
+    "build": "node build-analytics.js",
+    "postinstall": "npm run build"
+  },
+  "dependencies": {
+    "@vercel/analytics": "^2.0.1"
+  },
+  "keywords": [
+    "budget",
+    "finance",
+    "pwa"
+  ],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
