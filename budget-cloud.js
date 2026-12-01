@@ -24,6 +24,10 @@
     let account;
     let sessionToVerify;
     let verification = 0;
+    let pendingEmail = '';
+    const confirmation = document.getElementById('signupConfirmation');
+    const resend = document.getElementById('resendSignup');
+    const confirmationLogin = document.getElementById('confirmationLogin');
 
     const appUrl = new URL(location.pathname, location.origin).href;
 
@@ -31,6 +35,7 @@
         login.hidden = mode !== 'login';
         openSignup.hidden = login.hidden;
         signup.hidden = mode !== 'signup';
+        confirmation.hidden = mode !== 'confirm';
     }
 
     function setAuthBusy(busy) {
@@ -38,6 +43,8 @@
         signupSubmit.disabled = busy;
         openSignup.disabled = busy;
         backToLogin.disabled = busy;
+        resend.disabled = busy;
+        confirmationLogin.disabled = busy;
     }
 
     accountPanel.hidden = false;
@@ -405,6 +412,40 @@
         login.elements.email.focus();
     });
 
+    function showConfirmation(email, status) {
+        pendingEmail = email;
+        document.getElementById('confirmationEmail').textContent = email;
+        showAuthForm('confirm');
+        showStatus(status);
+        confirmationLogin.focus();
+    }
+
+    confirmationLogin.addEventListener('click', () => {
+        login.elements.email.value = pendingEmail;
+        login.elements.password.value = '';
+        showAuthForm('login');
+        showStatus('Inicia sesión después de confirmar tu correo.');
+        login.elements.password.focus();
+    });
+
+    resend.addEventListener('click', async () => {
+        if (!pendingEmail) return;
+        setAuthBusy(true);
+        showStatus('Solicitando correo de confirmación…');
+        try {
+            const { error } = await client.auth.resend({
+                type: 'signup', email: pendingEmail, options: { emailRedirectTo: appUrl },
+            });
+            if (error) throw error;
+            showStatus('Si la dirección aún requiere confirmación, te llegará un enlace nuevo.');
+        } catch (error) {
+            showStatus(error?.status === 429 ? 'Espera un momento antes de reenviar otro correo.'
+                : 'No se pudo reenviar el correo. Revisa la dirección o inténtalo más tarde.');
+        } finally {
+            setAuthBusy(false);
+        }
+    });
+
     login.addEventListener('submit', async event => {
         event.preventDefault();
         setAuthBusy(true);
@@ -416,9 +457,11 @@
             if (error) throw error;
             login.reset();
         } catch (error) {
-            showStatus(error?.code === 'email_not_confirmed'
-                ? 'Confirma tu correo con el enlace que recibiste y vuelve a iniciar sesión.'
-                : 'No se pudo iniciar sesión. Verifica tus credenciales y tu conexión.');
+            if (error?.code === 'email_not_confirmed') {
+                showConfirmation(login.elements.email.value.trim(), 'Usa el enlace de tu correo para activar la cuenta.');
+            } else {
+                showStatus('No se pudo iniciar sesión. Verifica tus credenciales y tu conexión.');
+            }
         } finally {
             setAuthBusy(false);
         }
@@ -443,9 +486,7 @@
             if (error) throw error;
             signup.reset();
             if (!data.session) {
-                login.elements.email.value = email;
-                showAuthForm('login');
-                showStatus('Revisa tu correo para confirmar la cuenta. Si ya estaba creada, puedes iniciar sesión.');
+                showConfirmation(email, 'Revisa tu bandeja y el correo no deseado.');
             }
         } catch (error) {
             const messages = {

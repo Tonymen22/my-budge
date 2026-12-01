@@ -258,7 +258,7 @@ function saveActualIncome() {
     const desc = document.getElementById('incomeLogDesc').value;
     const date = document.getElementById('incomeLogDate').value;
 
-    if (!Number.isFinite(amount) || amount <= 0 || !validBudgetDate(date)) return alert("Ingresa un monto mayor que cero y una fecha.");
+    if (!Number.isFinite(amount) || amount <= 0 || !validBudgetDate(date)) return reportBudgetAction("Ingresa un monto mayor que cero y una fecha.", true);
 
     const catId = document.getElementById('incomeLogCat').value;
     const newInc = { id: `inc_${crypto.randomUUID()}`, amount, desc: desc || 'Ingreso', date, ...(catId && { catId }) };
@@ -267,6 +267,7 @@ function saveActualIncome() {
     document.getElementById('incomeLogAmount').value = '';
     document.getElementById('incomeLogDesc').value = '';
     renderIncomeHistory();
+    reportBudgetAction('Ingreso registrado.');
 }
 
 function renderIncomeHistory() {
@@ -343,13 +344,14 @@ function saveActualExpense() {
     const date = document.getElementById('logDate').value;
 
     const cat = schema.find(c => c.id === catId && c.type !== 'income');
-    if (!Number.isFinite(amount) || amount <= 0 || !cat || !validBudgetDate(date)) return alert("Completa el monto, la categoría y la fecha.");
-    if (cat.items.length && !cat.items.some(item => item.id === itemId)) return alert("Selecciona una subcategoría.");
+    if (!Number.isFinite(amount) || amount <= 0 || !cat || !validBudgetDate(date)) return reportBudgetAction("Completa el monto, la categoría y la fecha antes de guardar.", true);
+    if (cat.items.length && !cat.items.some(item => item.id === itemId)) return reportBudgetAction("Selecciona una subcategoría antes de guardar.", true);
     const newTx = { id: `tx_${crypto.randomUUID()}`, amount, desc: desc || 'Sin título', catId, itemId, date, color: budgetColor(cat.color) };
     recordMovement(allActuals, newTx);
     document.getElementById('logAmount').value = '';
     document.getElementById('logDesc').value = '';
     renderLogHistory();
+    reportBudgetAction('Gasto registrado.');
 }
 
 function recordMovement(months, movement) {
@@ -412,6 +414,7 @@ function moveWalletExpense(id) {
     (allActuals[destination] ??= []).unshift(expense);
     saveAll();
     chooseMonth(destination);
+    reportBudgetAction('Gasto trasladado a ' + label + '.');
 }
 
 function deleteActual(txId) {
@@ -832,6 +835,7 @@ function saveCategory(event) {
     else values[category.id] = Number(categoryLimitInput.value);
     categoryEditor.close();
     refreshBudgetViews();
+    reportBudgetAction('Categoría guardada.');
     const trigger = categoryDetail.open ? document.getElementById('detailEdit')
         : document.querySelector(`.category-tile[data-id="${category.id}"]`);
     if (trigger?.getClientRects().length) trigger.focus();
@@ -881,8 +885,77 @@ detailSearch.addEventListener('input', renderCategoryDetail);
 detailPeriod.addEventListener('change', renderCategoryDetail);
 detailSubcategory.addEventListener('change', renderCategoryDetail);
 
+const setupGuide = document.getElementById('budgetSetupGuide');
+let setupKey;
+let setupVisible = false;
+let walletSetupDone = false;
+let actionStatusTimer;
+
+function reportBudgetAction(message, error = false) {
+    const status = document.getElementById('budgetActionStatus');
+    status.dataset.level = error ? 'error' : 'success';
+    status.textContent = message;
+    clearTimeout(actionStatusTimer);
+    actionStatusTimer = setTimeout(() => { status.textContent = ''; }, error ? 7000 : 4000);
+}
+
+function renderSetupGuide() {
+    setupGuide.hidden = !setupVisible;
+    if (!setupVisible) return;
+    const hasCategory = schema.some(cat => cat.type !== 'income' && !['cat_example_food','cat_apple_pay'].includes(cat.id));
+    const hasExpense = Object.values(allActuals).some(entries => entries.some(entry => !entry.id.startsWith('tx_ap_')));
+    document.getElementById('setupCategoryButton').textContent = hasCategory ? '✓ Crear otra categoría' : 'Crear categoría';
+    document.getElementById('setupExpenseButton').textContent = hasExpense ? '✓ Registrar otro gasto' : 'Registrar gasto';
+    document.getElementById('setupWalletButton').textContent = walletSetupDone ? '✓ Ver Apple Pay' : 'Configurar Apple Pay';
+    document.getElementById('setupWalletStep').hidden = !setupKey;
+    document.getElementById('budgetSetupProgress').textContent = hasCategory && hasExpense
+        ? 'Ya puedes usar tu presupuesto. Configura Apple Pay si quieres importar tus próximos pagos.'
+        : 'Personaliza tu presupuesto y registra un gasto para ver cómo se actualiza el disponible.';
+}
+
+function showSetupGuide(visible) {
+    setupVisible = visible;
+    try {
+        if (setupKey) localStorage.setItem(setupKey, visible ? 'shown' : 'hidden');
+    } catch {
+        // The guide is still usable when browser storage is unavailable.
+    }
+    if (visible) switchTab('home');
+    renderSetupGuide();
+    if (visible) document.getElementById('budgetSetupTitle').focus();
+}
+
+document.addEventListener('budget-wallet-session', event => {
+    const nextKey = event.detail ? `budget-first-steps:${window.budgetSupabaseConfig?.url}:${event.detail}` : '';
+    if (setupKey === nextKey) return;
+    setupKey = nextKey;
+    walletSetupDone = false;
+    document.getElementById('budgetActionStatus').textContent = '';
+    let saved = null;
+    try {
+        if (setupKey) saved = localStorage.getItem(setupKey);
+    } catch {
+        // Compute the initial state from the loaded budget.
+    }
+    const newBudget = schema.some(cat => cat.id === 'cat_example_food')
+        && !Object.values(allActuals).some(entries => entries.length);
+    setupVisible = Boolean(setupKey && (saved === 'shown' || (saved !== 'hidden' && newBudget)));
+    if (setupVisible && setupKey) {
+        try { localStorage.setItem(setupKey, 'shown'); } catch { /* The in-memory state is enough. */ }
+    }
+    renderSetupGuide();
+});
+document.addEventListener('budget-wallet-progress', event => {
+    walletSetupDone = event.detail;
+    renderSetupGuide();
+});
+document.addEventListener('budget-wallet-updated', renderSetupGuide);
+
 const actions = {
     openExpense, expenseFromCategory, exportBackup,
+    showSetupGuide: () => showSetupGuide(true),
+    hideSetupGuide: () => showSetupGuide(false),
+    setupCategory: () => openCategoryEditor(),
     openWalletSetup: () => window.openBudgetWalletSetup?.(),
     reviewWalletExpense: id => window.openBudgetWalletReview?.(id),
     moveWalletExpense,

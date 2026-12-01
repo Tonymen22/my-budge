@@ -226,6 +226,11 @@
         generate.disabled = !connection || pending;
         disconnect.hidden = !connection?.configured;
         disconnect.disabled = pending;
+        byId('walletRefresh').disabled = pending;
+        byId('walletRefresh').textContent = pending ? 'Comprobando…' : 'Comprobar ahora';
+        document.dispatchEvent(new CustomEvent('budget-wallet-progress', {
+            detail: Boolean(connection?.tested_at || connection?.last_payment_at),
+        }));
     }
 
     async function request(action = 'status', interactive = false) {
@@ -243,7 +248,7 @@
             if (newToken && dialog.open) revealToken(newToken);
             if (action === 'revoke') revealToken();
             if (interactive) showFeedback(action === 'rotate' ? 'Copia el código antes de cerrar esta pantalla.'
-                : action === 'revoke' ? 'Se revocó el código de conexión.' : 'Estado actualizado.');
+                : action === 'revoke' ? 'Se revocó el código de conexión.' : status.last_payment_at ? 'Registro automático recibido.' : status.tested_at ? 'La prueba de conexión fue exitosa.' : 'Aún no recibimos una prueba del atajo.');
             if (status.last_payment_at && (interactive || status.last_payment_at !== refreshedPayment)) {
                 const refreshed = await window.refreshBudgetFromCloud?.();
                 if (generation === currentGeneration && refreshed) refreshedPayment = status.last_payment_at;
@@ -259,6 +264,8 @@
                 pending = false;
                 generate.disabled = !connection;
                 disconnect.disabled = false;
+                byId('walletRefresh').disabled = false;
+                byId('walletRefresh').textContent = 'Comprobar ahora';
             }
         }
     }

@@ -53,9 +53,17 @@
                 <input id="signupEmail" name="email" type="email" autocomplete="username" required>
                 <label for="signupPassword">Contraseña</label>
                 <input id="signupPassword" name="password" type="password" autocomplete="new-password" minlength="8" required>
+                <small>Usa al menos 8 caracteres. Te enviaremos un enlace para verificar tu correo.</small>
                 <button type="submit" class="primary-btn">Crear mi cuenta</button>
                 <button id="backToLogin" type="button" class="secondary-btn account-switch">Volver a iniciar sesión</button>
             </form>
+            <section id="signupConfirmation" hidden aria-label="Confirmar correo">
+                <h2>Confirma tu correo</h2>
+                <p id="confirmationEmail"></p>
+                <p>Abre el enlace en tu correo. Si lo abres en otro navegador, vuelve aquí e inicia sesión con la misma cuenta.</p>
+                <button id="resendSignup" type="button" class="secondary-btn account-switch">Reenviar correo</button>
+                <button id="confirmationLogin" type="button" class="primary-btn">Ir a iniciar sesión</button>
+            </section>
             <button id="retryAccount" class="secondary-btn" hidden>Reintentar</button>
         </section>
         <main id="budgetApp" hidden>
@@ -78,6 +86,7 @@
             <span id="walletReviewCount" role="status"></span>
             <button type="button" id="walletOpenReview" class="text-button">Revisar</button>
         </aside>
+        <p id="budgetActionStatus" class="budget-action-status" role="status"></p>
         <header id="monthToolbar" class="month-toolbar">
             <h1 id="viewTitle">Resumen</h1>
             <div class="month-controls">
@@ -92,6 +101,21 @@
         </header>
         <section id="view-home" class="view active" aria-label="Resumen mensual">
 
+            <section id="budgetSetupGuide" class="section setup-guide" aria-labelledby="budgetSetupTitle" hidden>
+                <div class="heading-row">
+                    <h2 id="budgetSetupTitle" tabindex="-1">Primeros pasos</h2>
+                    <button type="button" class="secondary-btn" data-action="hideSetupGuide">Ocultar guía</button>
+                </div>
+                <p id="budgetSetupProgress"></p>
+                <ol class="setup-steps">
+                    <li><div><strong>Crea una categoría</strong><small>Prueba con Transporte o Supermercado. Puedes agregar subcategorías desde Plan.</small></div>
+                        <button type="button" class="secondary-btn" id="setupCategoryButton" data-action="setupCategory">Crear categoría</button></li>
+                    <li><div><strong>Registra tu primer gasto</strong><small>Ingresa un monto, elige una categoría y confirma la fecha.</small></div>
+                        <button type="button" class="secondary-btn" id="setupExpenseButton" data-action="openExpense">Registrar gasto</button></li>
+                    <li id="setupWalletStep"><div><strong>Conecta Apple Pay</strong><small>Opcional. En tu iPhone, genera un código, configura Atajos y prueba la conexión sin hacer una compra.</small></div>
+                        <button type="button" class="secondary-btn" id="setupWalletButton" data-action="openWalletSetup">Configurar Apple Pay</button></li>
+                </ol>
+            </section>
             <div id="balanceCard" class="balance-card">
                 <div class="balance-copy">
                     <span>Disponible del mes</span>
@@ -265,6 +289,7 @@
                     <p id="cardProfileStatus" role="status"></p>
                 </form>
                 <button class="secondary-btn" type="button" data-action="openWalletSetup">Configurar Apple Pay</button>
+                <button class="secondary-btn" type="button" data-action="showSetupGuide">Ver primeros pasos</button>
                 <button id="signOut" type="button" class="secondary-btn">Cambiar o cerrar sesión</button>
                 <p id="profileStatus" role="status" hidden></p>
             </div>
@@ -372,7 +397,7 @@
                         <button id="walletShareTemplate" type="button" class="secondary-btn" hidden>Compartir plantilla</button>
                         <a href="shortcuts://" class="secondary-btn">Abrir Atajos</a>
                     </div>
-                    <p>En Atajos, ve a <strong>Automatización → Transacción</strong>. Elige tu tarjeta, selecciona <strong>Ejecutar inmediatamente</strong> y usa el atajo <strong>Mi Presupuesto · Apple Pay</strong>. Pasa la entrada de la automatización al atajo.</p>
+                    <p>En el iPhone, abre <strong>Atajos → Automatización → Transacción</strong>. Elige la tarjeta y habilita la ejecución inmediata. Si configuras el envío manualmente, pon <strong>Obtener contenido de URL</strong> debajo del disparador de Wallet. Así puedes elegir las variables <strong>Cantidad</strong> y <strong>Comercio</strong> de la tarjeta.</p>
                     <details id="walletTemplateOptions">
                         <summary>Usar un enlace de iCloud</summary>
                         <p>Pega el enlace de una plantilla de Atajos preparada sin códigos de conexión personales. Cada persona genera su propio código en su cuenta.</p>
@@ -390,12 +415,12 @@
                             <button id="walletCopyKey" type="button" class="secondary-btn">Copiar valor de apikey</button>
                         </div>
                         <p>Para la primera prueba, agrega <code>p_token</code> con tu código y <code>p_mode</code> con <code>test</code>. Ejecuta el atajo y vuelve aquí.</p>
-                        <p>Después de comprobar la conexión, cambia <code>p_mode</code> a <code>payment</code>. Agrega <code>p_amount</code> como número usando <strong>Cantidad</strong>, <code>p_merchant</code> con <strong>Comercio</strong> y <code>p_currency</code> con <code>GTQ</code>. Usa el valor fijo GTQ solo para pagos que Wallet reporte en quetzales.</p>
+                        <p>Después de comprobar la conexión, cambia <code>p_mode</code> a <code>payment</code>. Agrega <code>p_amount</code> usando la variable <strong>Cantidad</strong> de Wallet, <code>p_merchant</code> con <strong>Comercio</strong> y <code>p_currency</code> con <code>GTQ</code>. Usa el valor fijo GTQ solo para pagos que Wallet reporte en quetzales.</p>
                     </details>
                 </li>
                 <li>
                     <h3>Verifica la conexión</h3>
-                    <p>La prueba desde Atajos confirma el envío sin crear ningún gasto. El primer registro recibido por la automatización aparecerá en <strong>Gastos</strong> bajo la categoría <strong>Apple Pay</strong>.</p>
+                    <p>La prueba desde Atajos confirma el envío sin crear ningún gasto. Después, verifica el monto y el comercio en <strong>Gastos</strong> tras tu próximo pago habitual sin contacto. Si el comercio no tiene categoría guardada, aparecerá en <strong>Revisar</strong>.</p>
                     <div class="wallet-actions">
                         <a id="walletRunTest" class="secondary-btn" hidden>Ejecutar prueba en Atajos</a>
                         <button id="walletRefresh" type="button" class="secondary-btn">Comprobar ahora</button>
