@@ -409,3 +409,21 @@ button:disabled { cursor: not-allowed; opacity: .57; }
 @media (prefers-reduced-motion: reduce) {
     button:not(:disabled):active, .wallet-actions a:active { transform: none; }
 }
+
+.bank-sheet { width: min(calc(100% - 24px), 880px); }
+.bank-sheet p { margin: 8px 0 14px; }
+.bank-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.bank-actions .primary-btn { width: auto; }
+.bank-actions [aria-pressed="true"] { background: var(--accent); color: white; }
+.bank-sheet button:disabled { opacity: .55; cursor: default; }
+.bank-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 9px; margin: 12px 0; }
+.bank-sheet label { display: grid; gap: 4px; font-size: .9rem; }
+.bank-sheet input:not([type="checkbox"]), .bank-sheet select { min-width: 0; width: 100%; }
+.bank-row { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.bank-row > div { min-width: 0; overflow-wrap: anywhere; }
+.bank-row small { display: block; color: var(--text-muted); }
+.bank-pages { justify-content: space-between; }
+#bankEditor { padding: 12px; background: white; border: 1px solid var(--border); border-radius: 15px; margin: 12px 0; }
+#bankEditor .primary-btn { margin-top: 12px; }
+#bankEditor .bank-check { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+#bankStatus:not(:empty) { padding: 8px; background: #e5f2ea; border-radius: 8px; }

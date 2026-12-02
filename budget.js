@@ -59,6 +59,7 @@ let allActuals;
 let allIncomes;
 let budgetSession = 0;
 let localLoadFailed = false;
+let bankHistory;
 
 function emptyBudget(categories = defaultSchema) {
     return { schema: structuredClone(categories), values: {}, actuals: {}, incomes: {} };
@@ -67,14 +68,17 @@ function emptyBudget(categories = defaultSchema) {
 function setBudget(data) {
     closeCategorySheets();
     ({ schema, values: allValues, actuals: allActuals, incomes: allIncomes } = data);
+    bankHistory = data.bankHistory;
     changeMonth();
 }
 
 function currentBudget() {
-    return { schema, values: allValues, actuals: allActuals, incomes: allIncomes };
+    return { schema, values: allValues, actuals: allActuals, incomes: allIncomes, ...(bankHistory ? { bankHistory } : {}) };
 }
 
 function loadLocalBudget() {
+    const combined = localStorage.getItem('budget_bankWorkspace');
+    if (combined) return parseBudget(JSON.parse(combined), defaultSchema);
     const stored = Object.fromEntries(budgetFields.map(key => [key, localStorage.getItem(`budget_${key}`)]));
     return Object.values(stored).some(value => value !== null) ? parseBudget(stored, defaultSchema) : emptyBudget();
 }
@@ -152,7 +156,11 @@ function saveAll() {
     if (window.saveBudgetToCloud) {
         window.saveBudgetToCloud(structuredClone(data));
     } else if (!localLoadFailed) {
-        for (const key of budgetFields) localStorage.setItem(`budget_${key}`, JSON.stringify(data[key]));
+        if (bankHistory) localStorage.setItem('budget_bankWorkspace', JSON.stringify(data));
+        else {
+            for (const key of budgetFields) localStorage.setItem(`budget_${key}`, JSON.stringify(data[key]));
+            localStorage.removeItem('budget_bankWorkspace');
+        }
     }
     updateGlobalHeader();
 }
@@ -288,7 +296,7 @@ function renderIncomeHistory() {
         <div class="log-item-card" style="border-left-color: var(--green)">
             <div class="log-info">
                 <div class="log-desc">${escapeHtml(inc.desc)}</div>
-                <div class="log-meta">${escapeHtml(schema.find(cat => cat.id === inc.catId)?.title ?? 'Ingreso')} · ${escapeHtml(inc.date)}</div>
+                <div class="log-meta">${escapeHtml(schema.find(cat => cat.id === inc.catId)?.items.find(item => item.id === inc.itemId)?.label ?? schema.find(cat => cat.id === inc.catId)?.title ?? 'Ingreso')} · ${escapeHtml(inc.date)}</div>
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
                 <div class="log-amount" style="color: var(--green)">+ Q ${formatMoney(inc.amount)}</div>
@@ -380,7 +388,7 @@ function renderLogHistory() {
         <div class="log-item-card" style="border-left-color: var(--${budgetColor(tx.color)})">
             <div class="log-info">
                 <div class="log-desc">${escapeHtml(tx.desc)}</div>
-                <div class="log-meta">${escapeHtml(itemLabel)} • ${moved ? 'Compra del ' : ''}${escapeHtml(tx.date)}</div>
+                <div class="log-meta">${escapeHtml(itemLabel)} ${tx.bankRefund ? '· Reembolso' : ''} • ${moved ? 'Compra del ' : ''}${escapeHtml(tx.date)}</div>
                 ${isWallet && destination ? `<button type="button" class="log-move-button" data-action="moveWalletExpense" data-id="${tx.id}">Pasar a ${escapeHtml(monthLabel.format(new Date(destination + '-01')))}</button>` : ''}
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
@@ -602,6 +610,11 @@ function exportBackup() {
     const data = Object.fromEntries(budgetFields.map(key => [
         key, localLoadFailed ? localStorage.getItem(`budget_${key}`) : JSON.stringify(snapshot[key]),
     ]));
+    if (snapshot.bankHistory) data.bankHistory = snapshot.bankHistory;
+    if (localLoadFailed) {
+        const combined = localStorage.getItem('budget_bankWorkspace');
+        if (combined) return downloadFile(new Blob([combined], { type: 'application/json' }), 'Presupuesto_Respaldo_' + localDate() + '.json');
+    }
     downloadFile(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `Presupuesto_Respaldo_${localDate()}.json`);
 }
 

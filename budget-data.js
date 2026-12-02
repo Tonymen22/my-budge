@@ -75,14 +75,17 @@ function parseBudget(raw, defaultSchema) {
     function readMovements(entries, isExpense) {
         if (!Array.isArray(entries)) throw new Error('La lista de movimientos no es válida.');
         return entries.map(entry => {
-            const amount = numericBudgetValue(entry?.amount);
+            const refund = isExpense && entry?.bankRefund === true && /^tx_bk_[a-f0-9]{32}$/.test(entry.id)
+                && typeof entry.amount === 'number' && Number.isFinite(entry.amount) && entry.amount < 0;
+            const amount = refund ? entry.amount : numericBudgetValue(entry?.amount);
             const date = textValue(entry?.date);
             if (!validBudgetId(entry?.id) || !amount || !validBudgetDate(date)) {
                 throw new Error('El historial contiene un movimiento inválido.');
             }
             const movement = { id: entry.id, amount, desc: textValue(entry.desc), date };
             if (validBudgetId(entry.catId)) movement.catId = entry.catId;
-            if (isExpense) {
+            if (refund) movement.bankRefund = true;
+            if (isExpense || (entry.id.startsWith('tx_bk_') && validBudgetId(entry.itemId))) {
                 movement.itemId = validBudgetId(entry.itemId) ? entry.itemId : '';
                 movement.color = budgetColor(entry.color);
             }
@@ -99,5 +102,6 @@ function parseBudget(raw, defaultSchema) {
         }),
         actuals: readMonths('actuals', entries => readMovements(entries, true)),
         incomes: readMonths('incomes', entries => readMovements(entries, false)),
+        ...(raw.bankHistory ? { bankHistory: readBankHistory(raw.bankHistory) } : {}),
     };
 }

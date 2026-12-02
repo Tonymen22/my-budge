@@ -174,6 +174,7 @@
     <input type="file" id="catalogFile" hidden accept=".json">
 </div>
             <div class="catalog-recovery">
+            <button id="bankOpenPlan" class="secondary-btn" type="button">Importar movimientos bancarios</button>
                 <button class="secondary-btn" type="button" data-action="chooseCatalog">Recuperar categorías desde respaldo</button>
             </div>
             <div class="export-btn-container">
@@ -288,12 +289,42 @@
                     <button type="submit" class="secondary-btn">Guardar tarjeta</button>
                     <p id="cardProfileStatus" role="status"></p>
                 </form>
+                <button id="bankOpenProfile" class="secondary-btn" type="button">Importar movimientos bancarios</button>
                 <button class="secondary-btn" type="button" data-action="openWalletSetup">Configurar Apple Pay</button>
                 <button class="secondary-btn" type="button" data-action="showSetupGuide">Ver primeros pasos</button>
                 <button id="signOut" type="button" class="secondary-btn">Cambiar o cerrar sesión</button>
                 <p id="profileStatus" role="status" hidden></p>
             </div>
         </section>
+
+        <dialog id="bankDialog" class="sheet bank-sheet" aria-labelledby="bankTitle">
+            <div class="sheet-toolbar"><h2 id="bankTitle">Importación bancaria</h2><button id="bankClose" type="button" class="round-button" aria-label="Cerrar">×</button></div>
+            <p>Carga <strong>movimientos-importacion.json</strong> del paquete depurado. Tus movimientos se guardan para revisión y se agregan al presupuesto cuando confirmas.</p>
+            <div class="bank-actions">
+                <button id="bankChoose" type="button" class="secondary-btn">Cargar JSON</button>
+                <input id="bankFile" type="file" accept=".json,application/json" hidden>
+                <button id="bankCommit" type="button" class="primary-btn" disabled>Registrar movimientos listos</button>
+            </div>
+            <p id="bankStatus" role="status" aria-live="polite"></p>
+            <div id="bankPanel" hidden>
+                <p id="bankTotals"></p>
+                <div class="bank-actions" aria-label="Vista de importación">
+                    <button type="button" class="secondary-btn" data-bank-view="groups" aria-pressed="true">Por comercio</button>
+                    <button type="button" class="secondary-btn" data-bank-view="rows" aria-pressed="false">Movimientos</button>
+                </div>
+                <div class="bank-filters">
+                    <label>Buscar<input id="bankSearch" type="search" placeholder="Concepto o comercio"></label>
+                    <label>Mes<select id="bankMonth"></select></label>
+                    <label>Cuenta<select id="bankAccount"></select></label>
+                    <label>Moneda<select id="bankCurrency"><option value="">Todas</option><option>GTQ</option><option>USD</option></select></label>
+                    <label>Estado<select id="bankFilter"><option value="">Todos</option><option value="pendiente">Pendiente</option><option value="coincidencia">Coincidencias</option><option value="listo">Listo</option><option value="omitido">Omitido</option><option value="importado">Registrado</option></select></label>
+                </div>
+                <button id="bankGroupFilter" class="secondary-btn" type="button" hidden>Quitar filtro de comercio</button>
+                <div id="bankEditor" hidden></div>
+                <div id="bankList"></div>
+                <div class="bank-actions bank-pages"><button id="bankPrev" type="button" class="secondary-btn">Anterior</button><span id="bankPage" aria-live="polite"></span><button id="bankNext" type="button" class="secondary-btn">Siguiente</button></div>
+            </div>
+        </dialog>
 
         <dialog id="categoryDetail" class="sheet detail-sheet" aria-labelledby="detailTitle">
             <div class="sheet-toolbar">
@@ -433,7 +464,9 @@
 
     <script src="supabase-config.js"></script>
     <script src="budget-data.js"></script>
+    <script src="budget-bank-model.js"></script>
     <script src="budget.js"></script>
+    <script src="budget-bank.js"></script>
     <script src="budget-cloud.js"></script>
     <script src="budget-wallet.js"></script>
 </body>

@@ -234,6 +234,15 @@
         }
     };
 
+    window.prepareBudgetBankCommit = async () => {
+        const state = account;
+        const available = () => state?.ready && state === account && !state.pending && !state.saving && !state.conflict && !state.reviewing;
+        if (!available() || state.refreshing) throw new Error('Espera a que termine la sincronización y vuelve a intentar.');
+        if (!(await window.refreshBudgetFromCloud()) || !available()) {
+            throw new Error('No se pudo verificar el presupuesto de la nube. Vuelve a intentar.');
+        }
+    };
+
     window.classifyBudgetWalletExpense = async args => {
         const state = account;
         if (!state?.ready || state.pending || state.saving || state.conflict || state.reviewing) {
